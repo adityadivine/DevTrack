@@ -5,122 +5,99 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>DevTrack Dashboard</title>
 
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 	<link rel="stylesheet" href="style.css">
+	<link rel="stylesheet" href="product.css">
 </head>
 <body>
-
-<div class="layout">
-
-	<!-- ===================== SIDEBAR ===================== -->
-	<aside class="sidebar">
-
-		<div class="sidebar-logo">
-			🚀 Dev<span>Track</span>
-		</div>
-
-		<nav class="sidebar-nav">
-			<a class="active">Dashboard</a>
-			<a>DSA Tracker</a>
-			<a>Applications</a>
-		</nav>
-
-		<div class="sidebar-bottom">
-			<button id="theme-toggle" class="nav-btn">🌙</button>
-			<button class="logout-btn" onclick="logout()">Logout</button>
-		</div>
-
-	</aside>
-
-
-	<!-- ===================== MAIN ===================== -->
-	<main class="main">
-
-		<div class="container">
-
-			<!-- HEADER -->
-			<div class="dashboard-header">
-				<h1>Dashboard</h1>
-				<p>Track your progress and stay consistent 🚀</p>
+	<div class="layout">
+		<aside class="sidebar">
+			<a class="sidebar-brand" href="index.html" aria-label="DevTrack home">
+				<span class="brand-mark">D</span><span>devtrack<span class="brand-period">.</span></span>
+			</a>
+			<div class="sidebar-label">WORKSPACE</div>
+			<nav class="sidebar-nav" aria-label="Workspace navigation">
+				<a class="active" href="#overview"><span class="nav-symbol">▦</span>Overview</a>
+				<a href="#dsa-section"><span class="nav-symbol">⌘</span>Problem log</a>
+				<a href="#applications-section"><span class="nav-symbol">↗</span>Applications</a>
+			</nav>
+			<div class="sidebar-bottom">
+				<button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle dark mode"><span>◐</span> Appearance</button>
+				<button class="logout-btn" type="button" onclick="logout()"><span>↪</span> Sign out</button>
+				<div class="sidebar-user"><span class="user-avatar">D</span><span><strong>My workspace</strong><small>Personal account</small></span></div>
 			</div>
+		</aside>
 
-			<!-- STATS -->
-			<section class="stats">
-				<div class="stat-card">
-					<p>Problems Solved</p>
-					<h3 id="total-dsa">0</h3>
-				</div>
-				<div class="stat-card">
-					<p>Applications</p>
-					<h3 id="total-apps">0</h3>
-				</div>
-			</section>
+		<main class="main" id="overview">
+			<header class="topbar">
+				<div class="breadcrumbs"><span>DevTrack</span><span class="crumb-divider">/</span><strong>Overview</strong></div>
+				<a class="topbar-link" href="index.html">devtrack.app <span>↗</span></a>
+			</header>
+			<div class="container">
+				<section class="dashboard-header">
+					<div>
+						<p class="eyebrow">YOUR CAREER WORKSPACE</p>
+						<h1>Overview<span class="heading-period">.</span></h1>
+						<p class="page-subtitle">A little progress, consistently, adds up.</p>
+					</div>
+					<a class="primary-link" href="#quick-add"><span>＋</span> Add an entry</a>
+				</section>
 
-			<!-- FORMS -->
-			<section class="forms-section">
+				<section class="stats" aria-label="Your progress">
+					<article class="stat-card stat-problems">
+						<div class="stat-topline"><span class="stat-icon">⌘</span><span class="stat-label">PROBLEMS LOGGED</span></div>
+						<div class="stat-value" id="total-dsa">0</div>
+						<p>Keep your problem-solving streak moving.</p>
+					</article>
+					<article class="stat-card stat-applications">
+						<div class="stat-topline"><span class="stat-icon">↗</span><span class="stat-label">APPLICATIONS TRACKED</span></div>
+						<div class="stat-value" id="total-apps">0</div>
+						<p>Every opportunity, in one place.</p>
+					</article>
+				</section>
 
-				<div class="card form-card">
-					<h2>Add DSA</h2>
+				<section class="quick-add-section" id="quick-add">
+					<div class="section-heading"><div><p class="eyebrow">KEEP THE MOMENTUM</p><h2>Quick capture</h2></div><span class="section-note">Add it while it’s fresh</span></div>
+					<div class="forms-section">
+						<article class="card form-card problem-form-card">
+							<div class="form-card-heading"><span class="form-mark">⌘</span><div><h3>Log a problem</h3><p>Record a solved challenge</p></div></div>
+							<form id="dsa-form">
+								<label for="problem">Problem name</label><input type="text" id="problem" placeholder="e.g. Two Sum" required>
+								<div class="form-row"><div><label for="platform">Platform</label><input type="text" id="platform" placeholder="e.g. LeetCode" required></div><div><label for="difficulty">Difficulty</label><select id="difficulty" required><option value="">Choose</option><option>Easy</option><option>Medium</option><option>Hard</option></select></div></div>
+								<button type="submit" class="form-submit">Save problem <span>→</span></button>
+							</form>
+						</article>
+						<article class="card form-card application-form-card">
+							<div class="form-card-heading"><span class="form-mark form-mark-coral">↗</span><div><h3>Track an application</h3><p>Keep your search organized</p></div></div>
+							<form id="app-form">
+								<label for="company">Company</label><input type="text" id="company" placeholder="e.g. Acme Inc." required>
+								<div class="form-row"><div><label for="role">Role</label><input type="text" id="role" placeholder="e.g. Frontend Engineer" required></div><div><label for="status">Status</label><select id="status" required><option value="">Choose</option><option>Applied</option><option>OA</option><option>Interview</option><option>Offer</option><option>Rejected</option></select></div></div>
+								<button type="submit" class="form-submit form-submit-coral">Save application <span>→</span></button>
+							</form>
+						</article>
+					</div>
+				</section>
 
-					<form id="dsa-form">
-						<input type="text" id="problem" placeholder="Problem">
-						<input type="text" id="platform" placeholder="Platform">
-
-						<select id="difficulty">
-							<option value="">Difficulty</option>
-							<option>Easy</option>
-							<option>Medium</option>
-							<option>Hard</option>
-						</select>
-
-						<button type="submit">Add</button>
-					</form>
-				</div>
-
-				<div class="card form-card">
-					<h2>Add Application</h2>
-
-					<form id="app-form">
-						<input type="text" id="company" placeholder="Company">
-						<input type="text" id="role" placeholder="Role">
-
-						<select id="status">
-							<option value="">Status</option>
-							<option>Applied</option>
-							<option>OA</option>
-							<option>Interview</option>
-							<option>Offer</option>
-							<option>Rejected</option>
-						</select>
-
-						<button type="submit">Add</button>
-					</form>
-				</div>
-
-			</section>
-
-			<!-- DATA -->
-			<section class="data-section">
-
-				<div class="card data-card">
-					<h2>DSA Progress</h2>
-					<ul id="dsa-list" class="list"></ul>
-					<p class="empty" id="dsa-empty">No problems yet 🚀</p>
-				</div>
-
-				<div class="card data-card">
-					<h2>Applications</h2>
-					<ul id="app-list" class="list"></ul>
-					<p class="empty" id="app-empty">No applications yet 💼</p>
-				</div>
-
-			</section>
-
-		</div>
-
-	</main>
-
-</div>
+				<section class="data-section">
+					<article class="card data-card" id="dsa-section">
+						<div class="data-card-heading"><div><p class="eyebrow">PRACTICE</p><h2>Problem log</h2></div><span class="count-chip"><span id="dsa-count-label">0</span> total</span></div>
+						<div class="list-columns dsa-columns"><span>PROBLEM</span><span>PLATFORM</span><span>LEVEL</span><span></span></div>
+						<ul id="dsa-list" class="list"></ul>
+						<p class="empty" id="dsa-empty">Your solved problems will show up here.</p>
+					</article>
+					<article class="card data-card" id="applications-section">
+						<div class="data-card-heading"><div><p class="eyebrow">CAREER</p><h2>Applications</h2></div><span class="count-chip"><span id="apps-count-label">0</span> tracked</span></div>
+						<div class="list-columns app-columns"><span>COMPANY & ROLE</span><span>STATUS</span><span></span></div>
+						<ul id="app-list" class="list"></ul>
+						<p class="empty" id="app-empty">Your application pipeline starts here.</p>
+					</article>
+				</section>
+				<footer class="workspace-footer"><span>DEVTRACK WORKSPACE</span><span>Built for steady progress <b>✳</b></span></footer>
+			</div>
+		</main>
+	</div>
 
 <script src="script.js"></script>
 </body>

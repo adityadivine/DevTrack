@@ -1,5 +1,28 @@
 # DevTrack Completion Plan
 
+## Visual Redesign Plan
+
+### Direction
+
+Give DevTrack the focused feel of a coding workspace: information-dense but calm, quick to scan, and built around the user's daily progress. Use familiar productivity patterns without copying LeetCode branding or layout. Keep the product original through a warm chartreuse accent, ink-colored navigation, crisp surfaces, and purposeful typography.
+
+### Design Work
+
+- [x] Replace the generic dashboard cards with a compact workspace shell: persistent sidebar, slim utility header, and clear content hierarchy.
+- [x] Make progress the first viewport signal: concise stat tiles, recent DSA activity, and application pipeline.
+- [x] Present records as structured rows with readable metadata, difficulty/status cues, and direct edit/delete actions.
+- [x] Make add-entry forms visually compact and usable, with labels and consistent control states.
+- [x] Align landing, login, and registration pages to one type scale, spacing system, palette, and button language.
+- [x] Use responsive breakpoints to convert the desktop sidebar to a compact mobile navigation and stack data regions cleanly.
+- [x] Verify keyboard focus, readable contrast, empty states, saved theme state, and 320px-wide layouts.
+
+### Visual Acceptance Checks
+
+- [x] Dashboard reads as a purposeful developer productivity tool, not a generic card-based admin template.
+- [x] The user can distinguish DSA progress from job pipeline at a glance.
+- [x] No horizontal overflow or clipped controls at desktop, tablet, or mobile widths.
+- [x] Existing authentication and tracker interactions still work after the visual changes.
+
 ## 1. Project Goal
 
 Deliver a complete, secure, responsive, and testable full-stack DevTrack application that supports:

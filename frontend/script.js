@@ -204,9 +204,9 @@ if (dsaForm) {
 
 		const data = {
 			id: Date.now(),
-			problem: problem.value,
-			platform: platform.value,
-			difficulty: difficulty.value
+			problem: document.getElementById("problem").value.trim(),
+			platform: document.getElementById("platform").value.trim(),
+			difficulty: document.getElementById("difficulty").value
 		};
 
 		fetchWithAuth("http://localhost:3000/dsa", {
@@ -229,9 +229,9 @@ if (appForm) {
 
 		const data = {
 			id: Date.now(),
-			company: company.value,
-			role: role.value,
-			status: status.value
+			company: document.getElementById("company").value.trim(),
+			role: document.getElementById("role").value.trim(),
+			status: document.getElementById("status").value
 		};
 
 		fetchWithAuth("http://localhost:3000/applications", {
@@ -255,17 +255,38 @@ function renderDSA() {
 	fetchWithAuth("http://localhost:3000/dsa").then(data => {
 		const total = document.getElementById("total-dsa");
 		const empty = document.getElementById("dsa-empty");
+		const countLabel = document.getElementById("dsa-count-label");
 		if (total) total.textContent = data.length;
+		if (countLabel) countLabel.textContent = data.length;
 		if (empty) empty.style.display = data.length ? "none" : "block";
 		data.forEach(item => {
 
 			const li = document.createElement("li");
+			li.className = "data-row dsa-row";
+
+			const problemName = document.createElement("span");
+			problemName.className = "entry-primary";
+			problemName.textContent = item.problem;
+
+			const platformName = document.createElement("span");
+			platformName.className = "entry-secondary";
+			platformName.textContent = item.platform;
+
+			const difficulty = document.createElement("span");
+			difficulty.className = `entry-badge badge-${item.difficulty.toLowerCase()}`;
+			difficulty.textContent = item.difficulty;
+
+			const actions = document.createElement("span");
+			actions.className = "row-actions";
 
 			const edit = document.createElement("button");
 			edit.textContent = "Edit";
+			edit.setAttribute("aria-label", `Edit ${item.problem}`);
 
 			const del = document.createElement("button");
 			del.textContent = "Delete";
+			del.className = "delete-action";
+			del.setAttribute("aria-label", `Delete ${item.problem}`);
 
 			del.onclick = () =>
 				fetchWithAuth(`http://localhost:3000/dsa/${item.id}`, {
@@ -283,8 +304,8 @@ function renderDSA() {
 					})
 				}).then(renderDSA);
 
-			li.innerHTML = `<strong>${item.problem}</strong><br><small>${item.platform} • ${item.difficulty}</small>`;
-			li.append(edit, del);
+			actions.append(edit, del);
+			li.append(problemName, platformName, difficulty, actions);
 			list.appendChild(li);
 		});
 	});
@@ -299,17 +320,37 @@ function renderApps() {
 	fetchWithAuth("http://localhost:3000/applications").then(data => {
 		const total = document.getElementById("total-apps");
 		const empty = document.getElementById("app-empty");
+		const countLabel = document.getElementById("apps-count-label");
 		if (total) total.textContent = data.length;
+		if (countLabel) countLabel.textContent = data.length;
 		if (empty) empty.style.display = data.length ? "none" : "block";
 		data.forEach(item => {
 
 			const li = document.createElement("li");
+			li.className = "data-row app-row";
+
+			const companyRole = document.createElement("span");
+			companyRole.className = "entry-primary";
+			companyRole.textContent = item.company;
+			const role = document.createElement("small");
+			role.textContent = item.role;
+			companyRole.appendChild(role);
+
+			const statusBadge = document.createElement("span");
+			statusBadge.className = `entry-badge badge-${item.status.toLowerCase()}`;
+			statusBadge.textContent = item.status;
+
+			const actions = document.createElement("span");
+			actions.className = "row-actions";
 
 			const edit = document.createElement("button");
 			const del = document.createElement("button");
 
 			edit.textContent = "Edit";
 			del.textContent = "Delete";
+			del.className = "delete-action";
+			edit.setAttribute("aria-label", `Edit ${item.company} application`);
+			del.setAttribute("aria-label", `Delete ${item.company} application`);
 
 			del.onclick = () =>
 				fetchWithAuth(`http://localhost:3000/applications/${item.id}`, {
@@ -327,8 +368,8 @@ function renderApps() {
 					})
 				}).then(renderApps);
 
-			li.innerHTML = `<strong>${item.company}</strong><br><small>${item.role} • ${item.status}</small>`;
-			li.append(edit, del);
+			actions.append(edit, del);
+			li.append(companyRole, statusBadge, actions);
 			list.appendChild(li);
 		});
 	});
@@ -336,11 +377,11 @@ function renderApps() {
 
 // ===================== INIT =====================
 
-if (document.getElementById("dsa-list")) {
+if (getToken() && document.getElementById("dsa-list")) {
 	renderDSA();
 }
 
-if (document.getElementById("app-list")) {
+if (getToken() && document.getElementById("app-list")) {
 	renderApps();
 }
 
@@ -397,9 +438,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
 	if (!toggleBtn) return;
 
-	// set initial icon
-	toggleBtn.textContent =
-		document.body.classList.contains("dark") ? "☀️" : "🌙";
+	const setThemeLabel = isDark => {
+		const icon = toggleBtn.querySelector("span");
+		if (icon) {
+			icon.textContent = isDark ? "☼" : "◐";
+		} else {
+			toggleBtn.textContent = isDark ? "☀️" : "🌙";
+		}
+		toggleBtn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+	};
+
+	setThemeLabel(document.body.classList.contains("dark"));
 
 	toggleBtn.addEventListener("click", () => {
 
@@ -407,7 +456,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 		const isDark = document.body.classList.contains("dark");
 
-		toggleBtn.textContent = isDark ? "☀️" : "🌙";
+		setThemeLabel(isDark);
 		localStorage.setItem("theme", isDark ? "dark" : "light");
 
 	});
