@@ -1,4 +1,3 @@
-
 // ===================== HELPERS =====================
 
 function isValidEmail(email) {
@@ -14,7 +13,6 @@ function isStrongPassword(password) {
 function getToken() {
 	return localStorage.getItem("token");
 }
-document.getElementById("total-dsa").textContent = data.length;
 
 // ===================== API HANDLER =====================
 
@@ -255,6 +253,10 @@ function renderDSA() {
 	list.innerHTML = "";
 
 	fetchWithAuth("http://localhost:3000/dsa").then(data => {
+		const total = document.getElementById("total-dsa");
+		const empty = document.getElementById("dsa-empty");
+		if (total) total.textContent = data.length;
+		if (empty) empty.style.display = data.length ? "none" : "block";
 		data.forEach(item => {
 
 			const li = document.createElement("li");
@@ -295,6 +297,10 @@ function renderApps() {
 	list.innerHTML = "";
 
 	fetchWithAuth("http://localhost:3000/applications").then(data => {
+		const total = document.getElementById("total-apps");
+		const empty = document.getElementById("app-empty");
+		if (total) total.textContent = data.length;
+		if (empty) empty.style.display = data.length ? "none" : "block";
 		data.forEach(item => {
 
 			const li = document.createElement("li");

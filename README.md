@@ -132,11 +132,15 @@ cd backend
 npm install
 ```
 
-Create `.env` file:
+Create `.env` file using `backend/.env.example`:
 
 ```env
-JWT_SECRET=your_secret_key
-GOOGLE_CLIENT_ID=your_google_client_id
+PORT=3000
+MONGODB_URI=mongodb://127.0.0.1:27017/devtrack
+JWT_SECRET=replace-with-a-long-random-secret
+JWT_EXPIRES_IN=1d
+GOOGLE_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
+CORS_ORIGINS=http://localhost:5500,http://127.0.0.1:5500
 ```
 
 Start server:
