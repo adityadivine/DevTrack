@@ -81,3 +81,11 @@ Initial implementation begins with the foundation and leaves the existing sessio
 - On Node 22.15.0, one un-warmed synthetic run for 100/1,000/5,000 records took 0.7/2.8/6.2 ms for document creation and 2.1/6.5/22.0 ms for BM25 respectively. Hardware information was unavailable in the sandbox. Browser memory, responsiveness and model warm/cold timings have not been measured.
 - MiniLM q8 returned 384-dimensional normalized vectors on this machine. The five Node cache files totaled 23,685,697 bytes. WebLLM's published Qwen model repository is approximately 290 MB, and its configuration lists 944.62 MB estimated VRAM. These are not measured device memory usage.
 - A direct npm ci was blocked by Windows locking bcrypt.node in another process. npm install restored the working dependencies, and npm ci passed in an isolated copy of the same manifest and lockfile. Build and backend checks passed. No paid service was configured.
+
+### Follow-up implementation
+
+Added deterministic graph answers for solved-problem counts, overdue follow-ups and the next interview. They use saved records and provide links to the records counted. Added daily briefing and a time-budgeted study-plan preview that can create a sheet only after explicit submission. Added an optional session-scoped IndexedDB cache for embeddings, with hashed content keys, incremental reuse, pruning, explicit clearing and sign-out cleanup. No source text or authentication token is written into that cache.
+
+An experimental on-device Qwen excerpt selector is behind a separate opt-in. It accepts only exact excerpts present in the retrieved context with valid source IDs and otherwise shows the deterministic result. A full browser generation test timed out and the earlier direct Qwen test omitted citations. Generation quality, reliable completion and a passing real RAG smoke test remain unverified. The complete graph, wider intelligence workflows, broad retrieval evaluation, and cache failure and account-switch verification are still open.
+
+Unit tests passed for numeric answers and citation rejection. The browser passed a smoke test for structured counts, briefing, study-plan sheet creation, 320 px layout, and vector-store clearing. These tests do not establish production readiness.

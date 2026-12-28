@@ -16,6 +16,10 @@ async function devtrackRequest(path, { method = "GET", authenticated = false, bo
 		throw new Error("Could not reach DevTrack. Check your connection and try again.");
 	}
 	if (authenticated && response.status === 401) {
+		if (typeof closeBlinkModels === "function") closeBlinkModels();
+		if (typeof BlinkVectorStore !== "undefined") {
+			try { await BlinkVectorStore.clear(); } catch { /* Storage may be unavailable. */ }
+		}
 		localStorage.removeItem("token");
 		location.replace("login.html");
 		throw new Error("Your session has expired. Sign in again.");

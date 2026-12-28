@@ -16,6 +16,7 @@ const labels = {
 };
 const endpoint = { practice: "/dsa", applications: "/applications" };
 let data;
+const workspaceToken = demo ? null : localStorage.getItem("token");
 let view = "overview";
 let editing;
 let previousFocus;
@@ -639,6 +640,13 @@ function init() {
 		location.replace("login.html");
 		return;
 	}
+	window.addEventListener("storage", event => {
+		if (!demo && event.key === "token" && event.newValue !== workspaceToken) {
+			closeBlinkModels();
+			data = undefined;
+			BlinkVectorStore.clear().catch(() => {}).finally(() => location.replace("login.html"));
+		}
+	});
 	const applyTheme = () => setTheme(localStorage.getItem("theme") ?? "dark");
 	applyTheme();
 	$("theme").addEventListener("click", () => {
@@ -647,8 +655,14 @@ function init() {
 	});
 	$("demo-banner").hidden = !demo;
 	$("session-label").textContent = demo ? "Sign in" : "Sign out";
-	$("session").addEventListener("click", () => {
-		if (!demo) localStorage.removeItem("token");
+	$("session").addEventListener("click", async event => {
+		if (demo) return;
+		event.preventDefault();
+		closeBlinkModels();
+		data = undefined;
+		try { await BlinkVectorStore.clear(); } catch { /* Storage may be unavailable. */ }
+		localStorage.removeItem("token");
+		location.assign("login.html");
 	});
 	$("today").dateTime = calendarKey(offsetDate());
 	$("today").textContent = new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });

@@ -1,6 +1,6 @@
 # DevTrack
 
-> **Blink 2.0 is work in progress.** Local keyword and optional semantic retrieval are available for testing. Generative RAG, a persistent vector index, the complete LangGraph workflow, and the planned AI features are still in development. Follow [BLINK_PLAN.md](BLINK_PLAN.md) for the remaining milestones and verification results.
+> **Blink 2.0 is work in progress.** Local keyword and optional semantic retrieval, a session-scoped vector cache and experimental local AI excerpts are available for testing. The complete LangGraph workflow, reliable generative RAG, and planned AI features remain in development. Follow [BLINK_PLAN.md](BLINK_PLAN.md) for milestones and verification results.
 
 DevTrack brings coding practice, interview preparation, and job applications into one personal workspace. Open **Today** to see which problems need a review, which applications need a follow-up, and what to prepare for upcoming interviews.
 
@@ -83,10 +83,10 @@ See [PLAN.md](PLAN.md) for architecture decisions, verification results, and upc
 
 Blink starts in **standard mode**, using on-device BM25 keyword retrieval and rule-based suggestions. It does not contact a model provider. Choose **Use local semantic search** to download the Apache-2.0 Xenova/all-MiniLM-L6-v2 model and run embeddings locally in a browser worker. The model is approximately 24 MB in the tested Node cache, plus runtime assets. Model assets are fetched from Hugging Face and WebAssembly runtime files from a CDN. The first download needs an internet connection. No workspace records are included in those asset requests.
 
-Semantic search currently embeds up to 150 field chunks per query and keeps embeddings in memory only. It combines local similarity with keyword results and falls back to standard mode if the model fails. There is no persistent vector index yet. When starting from a fresh checkout, build the browser workers after installing dependencies:
+Semantic search currently processes up to 150 field chunks per query. It combines local similarity with keyword results and falls back to standard mode if the model fails. An optional IndexedDB cache stores derived embeddings under a session-scoped hash. Sign out or use **Clear Blink vector data** to remove them. When starting from a fresh checkout, build the browser workers after installing dependencies:
 
 ```powershell
 npm --prefix backend run build:blink
 ```
 
-Blink's current answers are assembled using retrieval and rules. A WebLLM prototype was tested with a local Qwen2.5 0.5B model, but generated answers are not enabled because the test response failed the citation and grounding requirements. See [BLINK_PLAN.md](BLINK_PLAN.md) for the remaining work and measured results.
+Blink's answers are assembled using retrieval, deterministic calculations and rules. The separate **experimental local AI excerpts** option downloads the Qwen2.5 0.5B model and requires WebGPU. It accepts only exact excerpts from retrieved sources and otherwise falls back to the rule-based result. A full browser generation test timed out, so its reliability is still unverified. See [BLINK_PLAN.md](BLINK_PLAN.md) for remaining work and measured results.
