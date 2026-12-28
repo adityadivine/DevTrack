@@ -20,7 +20,7 @@ Use **Ctrl+K** or **Cmd+K** to find saved notes and records or jump to a workspa
 
 ## Run locally
 
-**Requirements** are Node.js 22 or newer and npm. Start MongoDB for registration and account-backed storage. The sample workspace works without MongoDB.
+**Requirements** are Node.js 22 or newer and npm. The repository's `.nvmrc` selects Node 22 for local development and CI. Start MongoDB for registration and account-backed storage. The sample workspace works without MongoDB.
 
 In PowerShell, from the repository root:
 
