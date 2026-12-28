@@ -21,6 +21,7 @@ const workspaceToken = demo ? null : localStorage.getItem("token");
 let view = "overview";
 let editing;
 let previousFocus;
+let applicationLayout = "list";
 let toastTimer;
 const filters = {
 	practice: { query: "", status: "", difficulty: "", group: "tags" },
@@ -353,7 +354,24 @@ function renderRecords() {
 		row.append(name, badges, edit);
 		return row;
 	};
-	$("record-list").replaceChildren(...(group ? groupProblems(matching, group).map(([label, entries]) => {
+	const boardVisible = view === "applications" && applicationLayout === "board";
+	$("record-list").hidden = boardVisible;
+	$("application-board").hidden = !boardVisible;
+	$("application-list").setAttribute("aria-pressed", String(!boardVisible));
+	$("application-board-toggle").setAttribute("aria-pressed", String(boardVisible));
+	if (boardVisible) {
+		$("application-board").replaceChildren(...stages.map(stage => {
+			const column = element("section", "board-column");
+			const entries = matching.filter(item => item.status === stage);
+			const heading = element("h2", "", stage + " · " + entries.length);
+			const list = element("ul", "record-list");
+			list.setAttribute("aria-label", stage + " applications");
+			list.append(...entries.map(recordRow));
+			column.append(heading, list);
+			return column;
+		}));
+	} else $("application-board").replaceChildren();
+	$("record-list").replaceChildren(...(boardVisible ? [] : group ? groupProblems(matching, group).map(([label, entries]) => {
 		const container = element("li", "practice-group");
 		const heading = element("div", "group-heading");
 		const solved = entries.filter(item => entryState("practice", item) === "Solved").length;
@@ -462,6 +480,7 @@ function updateView() {
 		$("difficulty-filter").value = filters[view].difficulty ?? "";
 		$("group-label").hidden = view !== "practice";
 		$("sort-label").hidden = view !== "applications";
+		$("application-layout").hidden = view !== "applications";
 		$("tracker-pipeline").hidden = view !== "applications";
 		$("group").value = filters.practice.group;
 		$("sort").value = filters.applications.sort;
@@ -746,6 +765,8 @@ function init() {
 	});
 	$("window").addEventListener("change", () => { if (data) renderChart(); });
 	$("export-records").addEventListener("click", () => exportRecords(view));
+	$("application-list").addEventListener("click", () => { applicationLayout = "list"; renderRecords(); });
+	$("application-board-toggle").addEventListener("click", () => { applicationLayout = "board"; renderRecords(); });
 	$("agenda-scope").addEventListener("change", () => { if (data) renderOverview(); });
 	$("group").addEventListener("change", event => {
 		filters.practice.group = event.target.value;

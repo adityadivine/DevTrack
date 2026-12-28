@@ -34,6 +34,14 @@ test("Blink invalidates stale cross-tab results and saves demo retrospectives", 
 		await first.setViewportSize({ width: 390, height: 844 });
 		const url = `http://127.0.0.1:${server.address().port}/dashboard.html?demo=1#assistant`;
 		await first.goto(url);
+		await first.goto(url.replace("#assistant", "#applications"));
+		await first.getByRole("button", { name: "Board", exact: true }).click();
+		assert.equal(await first.getByRole("button", { name: "Board", exact: true }).getAttribute("aria-pressed"), "true");
+		await first.getByRole("button", { name: "Edit Northstar Labs" }).click();
+		await first.getByLabel("Stage", { exact: true }).selectOption("Offer");
+		await first.getByRole("button", { name: "Save entry" }).click();
+		await first.getByRole("heading", { name: "Offer · 2" }).waitFor();
+		assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
 		await first.goto(url.replace("#assistant", "#report"));
 		await first.getByRole("heading", { name: "Review activity" }).waitFor();
 		assert.equal(await first.getByText("Recorded ratings, not unique problems. Older history may be incomplete.").isVisible(), true);

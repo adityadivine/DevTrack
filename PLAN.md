@@ -427,6 +427,8 @@ The repository now selects Node 22 through `.nvmrc`, CI reads that file, and the
 
 The weekly report compares saved recall ratings for the current and previous seven-day periods and links to records reviewed in the earlier period. The UI identifies these as rating counts rather than unique problems and notes that older history may be incomplete. A boundary-focused unit test and a 390 px demo browser check passed. This does not supply missing historical solve or application events.
 
+Applications now have a list/board switch. The board groups the filtered records by stage and uses the existing accessible editor to change stages; it does not offer drag-and-drop. A 390 px demo browser test switched to the board, changed a stage, checked the updated count and detected no page-width overflow. Signed-in board testing, visual review at other widths and a screen-reader audit remain open.
+
 Unknown accounts and accounts without a local password now perform a dummy bcrypt comparison before receiving the same invalid-credentials response as an incorrect password. A disposable-database test verified response equivalence and successful sign-in, and all 26 tests passed with a local browser. This reduces one timing discrepancy but does not establish constant-time authentication or eliminate account enumeration elsewhere.
 
 Successful sign-ins are now excluded from the failed-attempt budget; an isolated HTTP test verifies that successes do not consume the budget and repeated failures still receive 429. The process-local and proxy limitations above remain.

@@ -10,7 +10,7 @@ DevTrack brings coding practice, interview preparation, and job applications int
 | --- | --- |
 | **Today** | See reviews, application follow-ups, and interview prep. Switch between today, overdue items, and the next seven days. |
 | **Practice** | Track problems by platform, difficulty, and status. Add tags, links, and notes. Rate your recall after a review to schedule the next one. |
-| **Applications** | Filter roles by stage and sort by follow-up date. Save job descriptions, add interview rounds, build checklists, and link practice problems. See stage changes, reminders, and interview updates in the application timeline. |
+| **Applications** | View roles as a list or stage board, filter by stage, and sort by follow-up date. Save job descriptions, add interview rounds, build checklists, and link practice problems. See stage changes, reminders, and interview updates in the application timeline. |
 | **Study sheets** | Group existing problems into personal study plans. Solving a problem updates every sheet that includes it. |
 | **Weekly report** | Compare recorded recall ratings across the last two seven-day periods, see topics that need attention, and open the records behind upcoming deadlines. |
 | **Blink** | Get a rule-based prep plan from your saved notes, interview details, and reviews. Optional local semantic search uses an on-device embedding model. Each recommendation links back to its source. |
