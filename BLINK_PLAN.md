@@ -144,4 +144,6 @@ An optional browser benchmark is available at `backend/blink/benchmark-browser.j
 
 Past interviews now have a retrospective form with a preview of notes, related practice and optional checklist tasks. Saving rechecks application version and selected problem ownership. Browser tests verified demo preview, confirmation and preservation of existing notes, plus signed-in persistence, task selection and stale-edit rejection against disposable MongoDB. The demo flow also ran at 390 px, but a visual mobile layout audit remains open.
 
+A follow-up signed-in browser test also verified that a practice problem renamed after preview cannot be added using its stale title. This is a client-side recheck before the application write; it is not an atomic cross-record transaction.
+
 Additional local ranking trials found 41/50 as the best tested reciprocal-rank configuration and 43/50 for the best tested semantic-plus-small-keyword score. None met the 45/50 target. The existing cutoff remains unchanged until a larger negative set and holdout evaluation show that a change improves relevance without reintroducing unrelated suggestions.

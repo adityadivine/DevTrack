@@ -9,7 +9,7 @@ const browserModule = process.env.BLINK_BROWSER_MODULE;
 const browserExecutable = process.env.BLINK_BROWSER_EXECUTABLE;
 const frontend = path.resolve(__dirname, "../../frontend");
 
-test("Blink invalidates stale cross-tab results and removes derived vectors", {
+test("Blink invalidates stale cross-tab results and saves demo retrospectives", {
 	skip: !browserModule || !browserExecutable ? "Set BLINK_BROWSER_MODULE and BLINK_BROWSER_EXECUTABLE for browser checks" : false,
 	timeout: 30000
 }, async () => {
@@ -74,7 +74,7 @@ test("Blink invalidates stale cross-tab results and removes derived vectors", {
 	}
 });
 
-test("signed-in retrospective saves selected tasks and rejects stale edits", {
+test("signed-in retrospective saves selected tasks and rejects stale records", {
 	skip: !browserModule || !browserExecutable || !process.env.DEVTRACK_TEST_URL ? "Set browser paths and DEVTRACK_TEST_URL for the isolated integration check" : false,
 	timeout: 30000
 }, async () => {
@@ -89,7 +89,7 @@ test("signed-in retrospective saves selected tasks and rejects stale edits", {
 	}
 	await api("/register", "POST", { ...identity, name: "Browser Test" });
 	const { token } = await api("/login", "POST", identity);
-	await api("/dsa", "POST", { problem: "Queue traversal", platform: "Manual", difficulty: "Easy", notes: "queue traversal" }, token);
+	const practice = await api("/dsa", "POST", { problem: "Queue traversal", platform: "Manual", difficulty: "Easy", notes: "queue traversal" }, token);
 	const application = await api("/applications", "POST", { company: "Example", role: "Engineer", status: "Interview" }, token);
 	await api("/applications/" + application._id, "PUT", { rounds: [
 		{ title: "Past screen", date: "2020-01-01", notes: "Existing notes", tasks: [], problemIds: [] }
@@ -118,5 +118,13 @@ test("signed-in retrospective saves selected tasks and rejects stale edits", {
 		await api("/applications/" + application._id, "PUT", { notes: "Changed in another client" }, token);
 		await page.getByRole("button", { name: "Save retrospective and selected tasks" }).click();
 		await page.getByText("This interview changed. Reload and review the retrospective again.").waitFor();
+		await page.reload();
+		await page.getByRole("button", { name: "Review a past interview" }).click();
+		await page.getByLabel("Questions asked").fill("queue traversal");
+		await page.getByRole("button", { name: "Preview retrospective" }).click();
+		await page.getByLabel("Review Queue traversal").check();
+		await api("/dsa/" + practice._id, "PUT", { problem: "Renamed traversal" }, token);
+		await page.getByRole("button", { name: "Save retrospective and selected tasks" }).click();
+		await page.getByText("A selected practice problem changed or is no longer available. Reload and review again.").waitFor();
 	} finally { if (browser) await browser.close(); }
 });
