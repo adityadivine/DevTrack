@@ -34,6 +34,12 @@ test("Blink invalidates stale cross-tab results and saves demo retrospectives", 
 		await first.setViewportSize({ width: 390, height: 844 });
 		const url = `http://127.0.0.1:${server.address().port}/dashboard.html?demo=1#assistant`;
 		await first.goto(url);
+		const [download] = await Promise.all([first.waitForEvent("download"), first.getByRole("button", { name: "Export workspace" }).click()]);
+		const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
+		assert.equal(exported.format, "devtrack-workspace");
+		assert.equal(exported.demo, true);
+		assert.ok(exported.records.practice.length && exported.records.applications.length && exported.records.sheets.length);
+		assert.equal(Object.hasOwn(exported, "token"), false);
 		await first.evaluate(async () => {
 			await BlinkVectorStore.initialize("demo");
 			await BlinkVectorStore.save("demo", [{ hash: "synthetic", vector: [1, 2] }]);
@@ -89,6 +95,10 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 	}
 	await api("/register", "POST", { ...identity, name: "Browser Test" });
 	const { token } = await api("/login", "POST", identity);
+	const other = { email: randomUUID() + "@example.test", password: "DevTrackTest42!" };
+	await api("/register", "POST", { ...other, name: "Other Test" });
+	const otherToken = (await api("/login", "POST", other)).token;
+	await api("/dsa", "POST", { problem: "Private other account", platform: "Manual", difficulty: "Easy" }, otherToken);
 	const practice = await api("/dsa", "POST", { problem: "Queue traversal", platform: "Manual", difficulty: "Easy", notes: "queue traversal" }, token);
 	const application = await api("/applications", "POST", { company: "Example", role: "Engineer", status: "Interview" }, token);
 	await api("/applications/" + application._id, "PUT", { rounds: [
@@ -101,6 +111,11 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		await context.addInitScript(value => localStorage.setItem("token", value), token);
 		const page = await context.newPage();
 		await page.goto(origin + "/dashboard.html#assistant");
+		const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export workspace" }).click()]);
+		const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
+		assert.equal(exported.demo, false);
+		assert.deepEqual(exported.records.practice.map(item => item.problem), ["Queue traversal"]);
+		assert.equal(JSON.stringify(exported).includes(token), false);
 		await page.getByRole("button", { name: "Review a past interview" }).click();
 		await page.getByLabel("Questions asked").fill("queue traversal");
 		await page.getByRole("button", { name: "Preview retrospective" }).click();

@@ -279,6 +279,28 @@ function exportRecords(kind) {
 	announce("CSV download started for " + rows.length + (rows.length === 1 ? " entry." : " entries."));
 }
 
+async function exportWorkspace() {
+	const button = $("export-workspace");
+	button.disabled = true;
+	try {
+		if (!data) throw new Error("Load the workspace before exporting.");
+		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey)) : Object.fromEntries(await Promise.all([
+			["practice", "/dsa"], ["applications", "/applications"], ["sheets", "/sheets"]
+		].map(async ([kind, route]) => [kind, await devtrackRequest(route, { authenticated: true })])));
+		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
+		const records = Object.fromEntries(["practice", "applications", "sheets"].map(kind => [kind, snapshot[kind] ?? []]));
+		const payload = { format: "devtrack-workspace", version: 1, exportedAt: new Date().toISOString(), demo, records };
+		const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+		const link = element("a");
+		link.href = url;
+		link.download = "devtrack-workspace-" + calendarKey(offsetDate()) + ".json";
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		announce("Workspace export started. It contains your private notes and applications.");
+	} catch (error) { announce("Could not export the workspace. " + error.message); }
+	finally { button.disabled = false; }
+}
+
 function renderRecords() {
 	const current = filters[view];
 	const all = data?.[view] ?? [];
@@ -671,6 +693,7 @@ function init() {
 		localStorage.setItem("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 		applyTheme();
 	});
+	$("export-workspace").addEventListener("click", exportWorkspace);
 	$("demo-banner").hidden = !demo;
 	$("session-label").textContent = demo ? "Sign in" : "Sign out";
 	$("session").addEventListener("click", async event => {
