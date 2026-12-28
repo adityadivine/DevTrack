@@ -101,6 +101,34 @@ test("recall schedule uses calendar dates and caps independently recalled interv
 	assert.throws(() => nextReview("2030-02-30", "Forgot"), /valid review date/);
 });
 
+test("ambiguous legacy IDs cannot update or delete another record", {
+	skip: origin ? false : "Set DEVTRACK_TEST_URL for an isolated MongoDB server"
+}, async () => {
+	const [owner, stranger] = await Promise.all([account(), account()]);
+	const body = { id: 73101, problem: "Legacy problem", platform: "Manual", difficulty: "Easy" };
+	const first = await request("/dsa", { method: "POST", token: owner, expected: 201, body });
+	const second = await request("/dsa", { method: "POST", token: owner, expected: 201, body });
+	const foreign = await request("/dsa", { method: "POST", token: stranger, expected: 201, body });
+	await request("/dsa/73101", { method: "PUT", token: owner, expected: 409, body: { notes: "must not be saved" } });
+	await request("/dsa/73101", { method: "DELETE", token: owner, expected: 409 });
+	const strangerResult = await request("/dsa/73101", { method: "PUT", token: stranger, body: { notes: "owner-scoped" } });
+	assert.equal(strangerResult._id, foreign._id);
+	const records = await request("/dsa", { token: owner });
+	assert.equal(records.length, 2);
+	assert.ok(records.every(item => item.notes !== "must not be saved"));
+	await request("/dsa/" + first._id, { method: "DELETE", token: owner });
+	await request("/dsa/" + second._id, { method: "DELETE", token: owner });
+	await request("/dsa/" + foreign._id, { method: "DELETE", token: stranger });
+	const app = { id: 73102, company: "Legacy company", role: "Engineer", status: "Saved" };
+	const firstApp = await request("/applications", { method: "POST", token: owner, expected: 201, body: app });
+	const secondApp = await request("/applications", { method: "POST", token: owner, expected: 201, body: app });
+	await request("/applications/73102", { method: "PUT", token: owner, expected: 409, body: { status: "Applied" } });
+	await request("/applications/73102", { method: "DELETE", token: owner, expected: 409 });
+	assert.equal((await request("/applications", { token: owner })).length, 2);
+	await request("/applications/" + firstApp._id, { method: "DELETE", token: owner });
+	await request("/applications/" + secondApp._id, { method: "DELETE", token: owner });
+});
+
 test("interview links and sheets are owner scoped, and reviews and timeline persist", {
 	skip: origin ? false : "Set DEVTRACK_TEST_URL for an isolated MongoDB server"
 }, async () => {

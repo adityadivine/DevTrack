@@ -308,10 +308,25 @@ app.get("/api/account", authMiddleware, async (req, res, next) => {
 // ===================== DSA ROUTES =====================
 
 function entryFilter(req) {
-	const { id } = req.params;
+	const id = req.resolvedEntryId ?? req.params.id;
 	const owner = { userId: req.user.userId };
 	if (mongoose.isObjectIdOrHexString(id)) return { ...owner, _id: id };
 	return { ...owner, id: /^\d+$/.test(id) ? Number(id) : -1 };
+}
+
+function resolveLegacyId(Model) {
+	return async (req, res, next) => {
+		const id = req.params.id;
+		if (mongoose.isObjectIdOrHexString(id) || !/^\d+$/.test(id)) return next();
+		if (!Number.isSafeInteger(Number(id))) return res.status(400).json({ error: "Use the record's stable ID." });
+		try {
+			const matches = await Model.find({ userId: req.user.userId, id: Number(id) }).select("_id").limit(2).lean();
+			if (matches.length > 1) return res.status(409).json({ error: "This legacy ID matches multiple records. Use the record's stable ID." });
+			if (!matches.length) return res.status(404).json({ error: "Record not found" });
+			req.resolvedEntryId = String(matches[0]._id);
+			return next();
+		} catch (error) { return next(error); }
+	};
 }
 
 function copyFields(source, fields) {
@@ -389,13 +404,13 @@ app.post("/dsa", authMiddleware, async (req, res) => {
 	}
 });
 
-app.delete("/dsa/:id", authMiddleware, async (req, res) => {
+app.delete("/dsa/:id", authMiddleware, resolveLegacyId(DSA), async (req, res) => {
 	const deleted = await DSA.findOneAndDelete(entryFilter(req));
 	if (!deleted) return res.status(404).json({ error: "DSA entry not found" });
 	res.json({ message: "Deleted" });
 });
 
-app.put("/dsa/:id", authMiddleware, async (req, res) => {
+app.put("/dsa/:id", authMiddleware, resolveLegacyId(DSA), async (req, res) => {
 	try {
 		const entry = await DSA.findOne(entryFilter(req));
 		if (!entry) return res.status(404).json({ error: "DSA entry not found" });
@@ -443,13 +458,13 @@ app.post("/applications", authMiddleware, async (req, res) => {
 	}
 });
 
-app.delete("/applications/:id", authMiddleware, async (req, res) => {
+app.delete("/applications/:id", authMiddleware, resolveLegacyId(Application), async (req, res) => {
 	const deleted = await Application.findOneAndDelete(entryFilter(req));
 	if (!deleted) return res.status(404).json({ error: "Application not found" });
 	res.json({ message: "Deleted" });
 });
 
-app.put("/applications/:id", authMiddleware, async (req, res) => {
+app.put("/applications/:id", authMiddleware, resolveLegacyId(Application), async (req, res) => {
 	try {
 		const entry = await Application.findOne(entryFilter(req));
 		if (!entry) return res.status(404).json({ error: "Application not found" });
