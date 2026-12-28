@@ -69,6 +69,8 @@ npm --prefix backend test
 
 `GET /api/health` reports process health. `GET /api/ready` reports MongoDB readiness.
 
+The optional browser regression tests use the installed `playwright-core` development dependency and a local Chromium-compatible browser. Set `BLINK_BROWSER_MODULE` to the absolute path of `backend/node_modules/playwright-core`, and `BLINK_BROWSER_EXECUTABLE` to the browser executable. With `DEVTRACK_TEST_URL` pointing to the disposable server, `npm --prefix backend test` also exercises the signed-in retrospective flow. CI builds the Blink workers and runs these browser checks against its MongoDB service.
+
 ## Architecture and roadmap
 
 DevTrack uses HTML, CSS, and browser JavaScript. Express serves the app and authenticated API, and Mongoose persists account-scoped records. Study sheets and interview rounds reference existing practice records, so progress stays in sync across views.
