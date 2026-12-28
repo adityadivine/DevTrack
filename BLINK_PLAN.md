@@ -1,0 +1,83 @@
+# Blink 2.0 implementation plan
+
+## Baseline and objectives
+
+Blink currently ranks current in-memory tracker records with keyword matches, overdue reviews and linked interview context. The existing browser UI calls `assistantResults` synchronously and opens records through `sourceLink`. Practice and application lists are owner-scoped by the server. Demo records live in a separate localStorage key. The current system has no vector index, model, conversation persistence or LangGraph. A local uncommitted change improves unmatched-topic handling and must be preserved.
+
+Deliver an opt-in, on-device assistant in increments. Standard mode remains free, immediate, and operational without model downloads. The first increment adds a field-aware source adapter and BM25 search, keeping authoritative records and citation links in the current workspace. Model downloads require explicit consent and private data never goes to a model host.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    W[Owned in-memory workspace] --> A[Field-aware document adapter]
+    A --> K[BM25 retrieval]
+    A --> V[Optional worker embeddings and scoped index]
+    Q[Question and selected round] --> G[Bounded LangGraph workflow]
+    K --> G
+    V --> G
+    G --> M[Optional on-device generation]
+    G --> F[Deterministic response]
+    M --> C[Validate citations]
+    F --> C
+    C --> U[Source links and proposed actions]
+```
+
+```mermaid
+flowchart TD
+    I[Validate input] --> R[Resolve context and filters]
+    R --> X[Structured metrics]
+    X --> L[Lexical retrieval]
+    L --> S{Semantic mode enabled?}
+    S -->|yes| E[Worker embedding retrieval]
+    S -->|no| H[Rank evidence]
+    E --> H
+    H --> J{Evidence sufficient?}
+    J -->|no, first attempt| Q[Rewrite once] --> L
+    J -->|no| F[Explain missing evidence]
+    J -->|yes| P[Prepare bounded context]
+    P --> O{Local model ready?}
+    O -->|no| F
+    O -->|yes| G[Generate locally] --> C[Validate citations]
+    C --> Z[Finalize]
+    F --> Z
+```
+
+## Milestones
+
+- [ ] Foundation. Create source documents for problem facts, notes, reviews, applications, interview rounds and sheets. Chunk fields without merging unrelated records. Score lexical evidence using BM25. Return only currently accessible record IDs and preserve current deep links. Add deterministic tests and account-isolation cases.
+- [ ] Graph prototype. Bundle actual `@langchain/langgraph` StateGraph for a browser worker with esbuild. Verify browser execution, cancellation, bounded retries and structured metric routing before integrating. Keep dependencies lazy and the existing static server functional.
+- [ ] Semantic mode. Evaluate `@huggingface/transformers` with `Xenova/all-MiniLM-L6-v2` at revision `5356e92506bd45bf15c2295d5c8e19b5bc7abf94`, Apache-2.0. Verify quantization, 384-dimensional outputs, runtime assets, hardware and license before release. With consent, run inference in a worker, scope IndexedDB by identity, reuse content hashes and purge on account change or deletion.
+- [ ] Hybrid retrieval. Evaluate BM25, vector similarity and reciprocal-rank fusion against at least 50 labeled synthetic queries. Target recall@5 of 90% with zero cross-account leaks and verified citation resolution.
+- [ ] Optional local generation. Evaluate WebLLM and a supported, explicitly identified licensed model on WebGPU. Obtain explicit model-download consent with actual size. Validate citation IDs, reject unsupported claims, bound context, and retain deterministic fallback. Verify real generation before calling this RAG.
+- [ ] Workflows. Implement daily briefing, a time-budgeted study planner, interview prep, weakness reports and job-description evidence. Add proposed actions only with explicit confirmation, ownership checks and concurrency-safe writes.
+- [ ] Later workflows. Add similarity, mistake notebook, mock interviews, flashcards, application intelligence, follow-up drafts and retrospectives with evidence and explicit save actions.
+- [ ] Product and privacy. Add source category controls, context, conversations, stop and retry, model status, deletion controls and mobile/keyboard support. Disable tracing and avoid logging private content. Never include authentication tokens in graph state.
+- [ ] Verification. Test accounts, updates, deletes, prompt injection, stale citations, cancellation, quotas, failed downloads and reduced motion. Benchmark 100, 1,000 and 5,000 synthetic records and report hardware, latency and memory. Test signed-in and demo workflows and model failure fallback.
+
+## Security and lifecycle
+
+Treat user-supplied notes and job descriptions as untrusted content. Index only fields selected for Blink, keep embeddings and conversations separate from MongoDB records, and never send personal records to model download hosts. Derived state must be scoped by account and erased on logout, switching accounts or deletion. Revalidate sources and record revisions before presenting citations or applying approved changes. Cancel stale work when the workspace changes. Loading a model or storing private derived data is opt-in.
+
+## Cost and dependencies
+
+No paid API, subscription, cloud inference or additional database is required. LangGraph and LangChain are planned as local JavaScript dependencies. Transformers.js provides browser WASM and optional WebGPU inference. WebLLM executes in the browser with WebGPU. Downloads, model size, model license and memory requirements must be verified before consent is requested; they are not yet measured.
+
+References: [LangGraph StateGraph](https://langchain-ai.github.io/langgraphjs/reference/classes/langgraph.StateGraph.html), [Transformers.js model](https://huggingface.co/Xenova/all-MiniLM-L6-v2/blob/5356e92506bd45bf15c2295d5c8e19b5bc7abf94/README.md), [WebLLM](https://github.com/mlc-ai/web-llm).
+
+## Acceptance and current status
+
+Standard retrieval must work without any model or paid service, give honest no-evidence responses and cite only records in the active workspace. Existing demo, search, edit and persistence behavior must remain intact. Semantic mode requires a real local embedding and retrieval test. Generative mode requires a real local model smoke test consuming retrieved evidence with valid citations. Do not mark these modes complete based only on mock adapters.
+
+Initial implementation begins with the foundation and leaves the existing session and data storage intact.
+
+## Implementation progress
+
+- Standard-mode field-aware in-memory BM25 and a real two-node LangGraph worker are implemented. The worker validates and retrieves; structured metrics, rewrite routing and the full requested graph are pending. The existing deterministic composer remains active and falls back to direct BM25 if the worker fails.
+- Optional semantic mode runs the pinned MiniLM q8 model in a separate browser worker after explicit user activation. Cosine scores are fused with lexical ranking. It uses at most 150 field chunks, recomputes them each query and stores embeddings in memory only. Incremental IndexedDB storage, category permissions, model removal controls, progress accounting and broad retrieval evaluation remain open. Model and runtime assets use the browser's standard caches.
+- A WebLLM worker prototype loaded Qwen2.5-0.5B-Instruct-q4f16_1-MLC and generated text locally. Its sample answer omitted its requested citation and introduced unsupported claims. Generation is not enabled in the UI until grounding and citation validation pass. The requested generative RAG, conversation, action system and advanced workflows remain unimplemented.
+- Seven automated tests passed against disposable MongoDB, including owner-scoping and stale edit checks. Five unit tests passed without the database; two integration tests skip without DEVTRACK_TEST_URL. A browser verified the actual graph worker, semantic similarity on a sample query, no-match behavior, desktop and 320 px layouts, and no external model requests in standard mode. In the semantic browser smoke test external requests were GET requests for model and runtime assets. This observation is specific to that tested flow.
+- Initial synthetic BM25 evaluation retrieved 50/50 expected sources at rank 5. The fixture uses one unique topic token per document and is a smoke test, not a representative quality benchmark. Semantic and hybrid Recall@5, citation accuracy and the rest of the required evaluation set are pending.
+- On Node 22.15.0, one un-warmed synthetic run for 100/1,000/5,000 records took 0.7/2.8/6.2 ms for document creation and 2.1/6.5/22.0 ms for BM25 respectively. Hardware information was unavailable in the sandbox. Browser memory, responsiveness and model warm/cold timings have not been measured.
+- MiniLM q8 returned 384-dimensional normalized vectors on this machine. The five Node cache files totaled 23,685,697 bytes. WebLLM's published Qwen model repository is approximately 290 MB, and its configuration lists 944.62 MB estimated VRAM. These are not measured device memory usage.
+- A direct npm ci was blocked by Windows locking bcrypt.node in another process. npm install restored the working dependencies, and npm ci passed in an isolated copy of the same manifest and lockfile. Build and backend checks passed. No paid service was configured.

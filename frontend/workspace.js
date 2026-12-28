@@ -388,6 +388,7 @@ function updateView() {
 	const hash = location.hash.slice(1);
 	const [route] = hash.split("/", 2);
 	view = Object.hasOwn(labels, route) ? route : "overview";
+	if (view !== "assistant") closeBlinkModels();
 	const tracker = Object.hasOwn(filters, view);
 	const [title, description] = labels[view];
 	$("page-title").textContent = title;

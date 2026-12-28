@@ -194,9 +194,15 @@ function sourceLink(kind, item, caption = entryTitle(kind, item)) {
 	const link = element("a", "text-link", caption);
 	link.href = "#" + kind + "/" + entryId(item);
 	link.addEventListener("click", event => {
+		const current = data?.[kind]?.find(record => entryId(record) === entryId(item));
+		if (!current) {
+			event.preventDefault();
+			announce("This source is no longer available.");
+			return;
+		}
 		if (location.hash === link.hash) {
 			event.preventDefault();
-			openEditor(kind, item);
+			openEditor(kind, current);
 		}
 	});
 	return link;
@@ -359,13 +365,20 @@ function workspaceReport() {
 	return root;
 }
 
-function assistantResults(query, selectedRound) {
+function assistantResults(query, selectedRound, retrieved) {
 	const panel = toolPanel("Suggested preparation");
-	const tokens = text => [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])];
+	const tokens = text => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+		.map(word => word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word))];
 	const terms = tokens(query);
 	const stop = new Set(["what", "should", "study", "before", "interview", "with", "for", "the", "next", "help", "prepare",
 		"and", "or", "from", "this", "that", "your", "how", "can", "about", "into", "role"]);
 	const wanted = terms.filter(term => !stop.has(term));
+	const hits = retrieved ?? BlinkRetrieval.search(query, BlinkRetrieval.documents(data), 40);
+	const evidence = new Map();
+	for (const hit of hits) {
+		const key = hit.type + ":" + hit.id;
+		if (!evidence.has(key)) evidence.set(key, hit);
+	}
 	const interview = selectedRound?.item;
 	const round = selectedRound?.round;
 	const context = new Set(tokens([interview?.role, interview?.description, interview?.notes, round?.title, round?.notes].join(" ")));
@@ -374,14 +387,16 @@ function assistantResults(query, selectedRound) {
 	const today = calendarKey(offsetDate());
 	const ranked = data.practice.map(item => {
 		const words = new Set(tokens([item.problem, item.notes, ...(item.tags ?? [])].join(" ")));
-		const matches = wanted.filter(term => words.has(term));
+		const hit = evidence.get("practice:" + entryId(item));
+		const matches = hit?.matched ?? [];
 		const overlap = [...context].filter(term => words.has(term) && !stop.has(term));
 		const due = Boolean(item.reviewOn && item.reviewOn <= today);
 		const weak = weakness.get(entryId(item)) ?? 0;
 		const attached = linked.has(entryId(item));
 		const score = matches.length * 5 + overlap.length * 2 + Number(attached) * 8 + Number(due) * 3 + Math.min(weak, 4);
-		return { item, score, matches, overlap, due, weak, attached };
-	}).filter(result => result.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
+		return { item, score, matches, overlap, due, weak, attached, hit };
+	}).filter(result => wanted.length ? result.matches.length > 0 : result.score > 0)
+		.sort((a, b) => b.score - a.score).slice(0, 5);
 
 	const steps = element("ol", "assistant-steps");
 	const add = (title, detail, sources) => {
@@ -399,22 +414,21 @@ function assistantResults(query, selectedRound) {
 			|| "Open the application to review the round details.", [sourceLink("applications", interview)]);
 	}
 	for (const reason of ranked) {
-		const { item, attached, due, weak, matches, overlap } = reason;
+		const { item, attached, due, weak, matches, overlap, hit } = reason;
 		const details = [
 			attached ? "Linked to this round" : "",
 			due ? "Review due " + shortDate(item.reviewOn) : "",
 			weak ? weak + " difficult recall rating" + (weak === 1 ? "" : "s") + " this week" : "",
-			matches.length ? "Matches: " + matches.join(", ") : "",
+			matches.includes("semantic") ? "Related by local semantic similarity" : matches.length ? "Matches: " + matches.join(", ") : "",
+			hit ? "Source: " + hit.field : "",
 			overlap.length ? "Interview notes or description mention " + overlap.slice(0, 4).join(", ") : ""
 		].filter(Boolean);
+		if (hit && hit.field !== "details") details.push("Saved " + hit.field + ": “" + hit.content.slice(0, 180) + (hit.content.length > 180 ? "…" : "") + "”");
 		const sources = [sourceLink("practice", item)];
 		if (interview && (attached || overlap.length)) sources.push(sourceLink("applications", interview));
 		add("Practise " + item.problem, details.join(" · "), sources);
 	}
-	const noteMatches = wanted.length ? data.applications.flatMap(item => {
-		const words = new Set(tokens([item.company, item.role, item.description, item.notes, ...(item.rounds ?? []).map(round => round.notes)].join(" ")));
-		return wanted.some(term => words.has(term)) ? [item] : [];
-	}).slice(0, 3) : [];
+	const noteMatches = wanted.length ? data.applications.filter(item => evidence.has("applications:" + entryId(item))).slice(0, 3) : [];
 	for (const item of noteMatches) {
 		if (item !== interview) add("Read " + item.company + " application notes",
 			"Your saved application contains terms from your search.", [sourceLink("applications", item)]);
@@ -424,30 +438,143 @@ function assistantResults(query, selectedRound) {
 	return panel;
 }
 
+let closeBlinkModels = () => {};
+
 function workspaceAssistant() {
+	closeBlinkModels();
 	const result = element("div", "assistant-results");
 	const panel = toolPanel("What are you preparing for?");
 	const form = element("form", "tool-form");
 	const query = control("Question or topic", "input", { placeholder: "What should I study before Friday’s interview?", maxLength: 300 });
 	const select = control("Interview round", "select");
+	const semantic = element("input");
+	semantic.type = "checkbox";
+	const semanticLabel = element("label", "semantic-toggle");
+	semanticLabel.append(semantic, element("span", "", "Use local semantic search"));
+	const semanticStatus = statusText("Enabling downloads the Apache-2.0 MiniLM model (about 24 MB, plus runtime assets) from Hugging Face and a CDN. Your records stay on this device.");
+	let embeddingWorker;
+	closeBlinkModels = () => { embeddingWorker?.terminate(); embeddingWorker = null; };
+	let embeddingId = 0;
+	function embeddingRequest(command, texts) {
+		return new Promise((resolve, reject) => {
+			const id = ++embeddingId;
+			const timeout = setTimeout(() => { embeddingWorker?.terminate(); embeddingWorker = null; reject(new Error("Local model timed out.")); }, 180000);
+			embeddingWorker.onmessage = event => {
+				if (event.data.id !== id) return;
+				if (event.data.progress) {
+					const progress = event.data.progress;
+					if (progress.status === "progress" && Number.isFinite(progress.progress)) {
+						semanticStatus.textContent = "Downloading " + (progress.file ?? "model") + " · " + Math.round(progress.progress) + "%";
+					}
+					return;
+				}
+				clearTimeout(timeout);
+				if (event.data.error) reject(new Error(event.data.error));
+				else resolve(event.data);
+			};
+			embeddingWorker.onerror = () => { clearTimeout(timeout); reject(new Error("Local model worker failed.")); };
+			embeddingWorker.postMessage({ id, command, texts });
+		});
+	}
+	semantic.addEventListener("change", async () => {
+		if (!semantic.checked) {
+			embeddingWorker?.terminate();
+			embeddingWorker = null;
+			semanticStatus.textContent = "Semantic search is off.";
+			return;
+		}
+		semantic.disabled = true;
+		submit.disabled = true;
+		try {
+			embeddingWorker = new Worker("blink/embedding-worker.js", { type: "module" });
+			await embeddingRequest("load");
+			if (semantic.checked && semantic.isConnected) semanticStatus.textContent = "Local model ready. Semantic search uses up to 150 document chunks and keeps embeddings in memory for each search.";
+			else { embeddingWorker?.terminate(); embeddingWorker = null; }
+		} catch (error) {
+			embeddingWorker?.terminate();
+			embeddingWorker = null;
+			semantic.checked = false;
+			semanticStatus.textContent = error.message + " Standard search remains available.";
+		} finally {
+			semantic.disabled = false;
+			submit.disabled = false;
+		}
+	});
 	const rounds = upcomingRounds(calendarKey(offsetDate(90)));
-	select.input.append(new Option("Use matching or next interview", ""), ...rounds.map(({ item, round }, index) =>
+	select.input.append(new Option("Choose automatically", ""), ...rounds.map(({ item, round }, index) =>
 		new Option(item.company + " · " + round.title + " · " + shortDate(round.date), String(index))));
 	const submit = element("button", "button primary", "Find prep steps");
 	submit.type = "submit";
-	form.append(query.label, select.label, submit);
-	form.addEventListener("submit", event => {
+	form.append(query.label, select.label, semanticLabel, semanticStatus, submit);
+	let pendingWorker;
+	let requestVersion = 0;
+	form.addEventListener("submit", async event => {
 		event.preventDefault();
+		const version = ++requestVersion;
+		pendingWorker?.terminate();
+		submit.disabled = true;
+		semantic.disabled = true;
 		const text = query.input.value.toLowerCase();
 		const weekday = text.match(/(monday|tuesday|wednesday|thursday|friday|saturday|sunday)/)?.[0];
 		const matchingDay = weekday && rounds.find(({ round }) =>
 			new Date(round.date + "T12:00:00Z").toLocaleDateString("en", { weekday: "long", timeZone: "UTC" }).toLowerCase() === weekday);
 		const matchingName = rounds.find(({ item, round }) => [item.company, round.title].some(value =>
 			value && text.includes(value.toLowerCase())));
+		const asksAboutInterview = /\b(interview|round|screen)\b/.test(text);
 		const target = select.input.value !== "" ? rounds[Number(select.input.value)]
-			: matchingName || matchingDay || rounds[0];
-		result.replaceChildren(assistantResults(query.input.value, target));
-		animateWorkspace(result);
+			: matchingName || matchingDay || (asksAboutInterview ? rounds[0] : undefined);
+		const question = query.input.value;
+		const snapshot = data;
+		try {
+			const worker = new Worker("blink/graph-worker.js");
+			pendingWorker = worker;
+			let hits = await new Promise((resolve, reject) => {
+				const timeout = setTimeout(() => reject(new Error("Search timed out")), 5000);
+				worker.onmessage = message => {
+					clearTimeout(timeout);
+					if (message.data.error) reject(new Error(message.data.error));
+					else resolve(message.data.hits);
+				};
+				worker.onerror = () => { clearTimeout(timeout); reject(new Error("Search unavailable")); };
+				worker.postMessage({ id: version, query: question, documents: BlinkRetrieval.documents(snapshot) });
+			});
+			if (semantic.checked && embeddingWorker && question.trim()) {
+				const docs = BlinkRetrieval.documents(snapshot).slice(0, 150);
+				const vectors = [];
+				const queryVector = (await embeddingRequest("embed", [question])).vectors[0];
+				for (let offset = 0; offset < docs.length; offset += 8) {
+					const batch = await embeddingRequest("embed", docs.slice(offset, offset + 8).map(doc => doc.content));
+					vectors.push(...batch.vectors);
+				}
+				const semanticHits = docs.map((doc, index) => ({
+					...doc, similarity: vectors[index].reduce((sum, value, i) => sum + value * queryVector[i], 0)
+				})).filter(hit => hit.similarity >= .35).sort((a, b) => b.similarity - a.similarity).slice(0, 10);
+				const combined = new Map();
+				for (const [index, hit] of hits.entries()) combined.set(hit.type + ":" + hit.id, { ...hit, fusion: 1 / (60 + index) });
+				for (const [index, hit] of semanticHits.entries()) {
+					const key = hit.type + ":" + hit.id;
+					const existing = combined.get(key);
+					combined.set(key, { ...(existing ?? hit), matched: existing?.matched ?? ["semantic"], fusion: (existing?.fusion ?? 0) + 1 / (60 + index) });
+				}
+				hits = [...combined.values()].sort((a, b) => b.fusion - a.fusion);
+			}
+			if (version === requestVersion && data === snapshot && result.isConnected) {
+				result.replaceChildren(assistantResults(question, target, hits));
+				animateWorkspace(result);
+			}
+		} catch {
+			if (version === requestVersion && data === snapshot && result.isConnected) {
+				if (semantic.checked) {
+					semantic.checked = false;
+					embeddingWorker?.terminate();
+					embeddingWorker = null;
+					semanticStatus.textContent = "Local semantic search failed. Showing standard search results.";
+				}
+				result.replaceChildren(assistantResults(question, target));
+			}
+		} finally {
+			if (version === requestVersion) { pendingWorker?.terminate(); submit.disabled = false; semantic.disabled = false; }
+		}
 	});
 	panel.append(element("p", "tool-muted", "Matches your saved notes, interview details and review history. Runs inside DevTrack without an API key."),
 		form);

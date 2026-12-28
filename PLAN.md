@@ -372,3 +372,7 @@ The assistant uses deterministic retrieval and ranking over account-scoped recor
 CSV uses comma-delimited text with a header, up to 500 data rows per import. Duplicate matching uses normalized problem and platform or company and role. Import is incremental, and re-preview skips rows already saved before an interruption. Duplicate checks are refreshed against the server before import and are not a global uniqueness constraint.
 
 Verified the three backend tests with a disposable MongoDB instance, including cross-account links, stale edits, recall scheduling and persisted history. Headless Edge verified round creation, Today checklist reminders, source navigation, ratings, sheet progress, report, assistant, CSV mapping and retry after partial failure, and the provided Dev contact link targets. Checked demo widths at 320, 390, 768 and 1440 pixels and reduced-motion behavior. Screenshots were reviewed for the prep assistant. Live Google sign-in and a full screen-reader audit were outside this pass.
+
+## Blink 2.0
+
+See [BLINK_PLAN.md](BLINK_PLAN.md) for the local-first retrieval, LangGraph and optional on-device inference plan. This supersedes Milestone 4's hosted-provider assumption. Standard mode remains available without model downloads. Semantic and generative modes require explicit consent and independent verification.
