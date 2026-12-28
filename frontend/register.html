@@ -52,23 +52,23 @@
 			<h2>Create Account</h2>
 
 			<!-- GOOGLE SIGNUP -->
-			<div id="google-btn" style="margin-bottom: 15px;"></div>
+			<div id="google-btn" hidden style="margin-bottom: 15px;"></div>
 
-			<div class="divider">
+			<div class="divider" hidden>
 				<span>or continue with email</span>
 			</div>
 
 			<form id="register-form">
 
-				<label>Name</label>
+				<label for="name">Name</label>
 				<input type="text" id="name" required placeholder="John Doe">
 				<small id="name-error" class="error"></small>
 
-				<label>Email</label>
+				<label for="email">Email</label>
 				<input type="email" id="email" required placeholder="john@example.com">
 				<small id="email-error" class="error"></small>
 
-				<label>Password</label>
+				<label for="password">Password</label>
 				<div class="password-wrapper">
 					<input type="password" id="password" required placeholder="Enter password">
 					<button type="button" class="eye-btn" id="toggle-password">👁</button>
@@ -77,21 +77,13 @@
 				<small id="password-strength" class="hint"></small>
 				<small id="password-error" class="error"></small>
 
-				<label>Confirm Password</label>
+				<label for="confirm-password">Confirm password</label>
 				<div class="password-wrapper">
 					<input type="password" id="confirm-password" required placeholder="Confirm password">
 					<button type="button" class="eye-btn" id="toggle-confirm">👁</button>
 				</div>
 
 				<small id="confirm-error" class="error"></small>
-
-				<!-- TERMS -->
-				<div class="terms">
-					<input type="checkbox" id="terms" required>
-					<label for="terms">
-						I agree to the <a href="#">Terms</a> and <a href="#">Privacy Policy</a>
-					</label>
-				</div>
 
 				<button type="submit" class="primary-btn">Create Account</button>
 
@@ -164,6 +156,7 @@
 
 
 
+<script src="api.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

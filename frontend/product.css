@@ -435,3 +435,6 @@ body.dark .coral-symbol { color: #594039; }
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+[hidden] { display: none !important; }
+
+body .hero .cta-btn + .cta-btn { margin-inline-start: 8px; }

@@ -1,0 +1,48 @@
+name: DevTrack checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017/devtrack_ci
+      DEVTRACK_TEST_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm --prefix backend ci
+      - run: |
+          npm --prefix backend run check
+          for file in frontend/*.js; do node --check "$file" || exit 1; done
+      - run: npm --prefix backend audit --audit-level=high
+      - name: Exercise the real API with MongoDB
+        run: |
+          cd backend
+          node server.js > "$RUNNER_TEMP/devtrack.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          if ! curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-connrefused "$DEVTRACK_TEST_URL/api/ready"; then
+            cat "$RUNNER_TEMP/devtrack.log"
+            exit 1
+          fi
+          npm test
