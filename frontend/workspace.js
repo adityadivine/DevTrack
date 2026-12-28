@@ -81,9 +81,9 @@ async function load() {
 			if (!stored) localStorage.setItem(demoKey, JSON.stringify(data));
 		} else {
 			const [practice, applications, sheets] = await Promise.all([
-				devtrackRequest(endpoint.practice, { authenticated: true }),
-				devtrackRequest(endpoint.applications, { authenticated: true }),
-				devtrackRequest("/sheets", { authenticated: true })
+				devtrackLoadCollection("practice"),
+				devtrackLoadCollection("applications"),
+				devtrackLoadCollection("sheets")
 			]);
 			data = { practice, applications, sheets };
 		}
@@ -310,8 +310,8 @@ async function exportCalendar() {
 	try {
 		if (!data) throw new Error("Load the workspace before exporting.");
 		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey)) : Object.fromEntries(await Promise.all([
-			["practice", "/dsa"], ["applications", "/applications"]
-		].map(async ([kind, route]) => [kind, await devtrackRequest(route, { authenticated: true })])));
+			["practice", "practice"], ["applications", "applications"]
+		].map(async ([kind, collection]) => [kind, await devtrackLoadCollection(collection)])));
 		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
 		const calendar = DevTrackCalendar.build(snapshot, { demo });
 		if (!calendar.count) { announce("No dated reviews, follow-ups or interviews to export."); return; }

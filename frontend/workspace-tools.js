@@ -849,8 +849,7 @@ function workspaceAssistant() {
 				if (demo) {
 					current = JSON.parse(localStorage.getItem(demoKey) || "null");
 				} else {
-					const paths = { practice: "/dsa", applications: "/applications", sheets: "/sheets" };
-					const records = await Promise.all(kinds.map(kind => devtrackRequest(paths[kind], { authenticated: true })));
+					const records = await Promise.all(kinds.map(kind => devtrackLoadCollection(kind)));
 					current = Object.fromEntries(kinds.map((kind, index) => [kind, records[index]]));
 				}
 				const ordered = records => [...records].sort((a, b) => entryId(a).localeCompare(entryId(b)));
@@ -1123,7 +1122,7 @@ function blinkRetrospective() {
 			try {
 				if (workspaceChangedElsewhere) throw new Error("The workspace changed in another tab. Reload and review again.");
 				const [applications, practice] = demo ? [data.applications, data.practice] : await Promise.all([
-					devtrackRequest("/applications", { authenticated: true }), devtrackRequest("/dsa", { authenticated: true })
+					devtrackLoadCollection("applications"), devtrackLoadCollection("practice")
 				]);
 				const current = applications.find(item => entryId(item) === entryId(selected.item));
 				const target = current?.rounds?.find(round => String(round._id) === String(selected.round._id));
@@ -1287,7 +1286,7 @@ function workspaceImport() {
 			let duplicates = 0;
 			const errors = [];
 			try {
-				const latest = demo ? data[current] : await devtrackRequest(endpoint[current], { authenticated: true });
+				const latest = demo ? data[current] : await devtrackLoadCollection(current);
 				const keys = new Set(latest.map(item => duplicateKey(current, item)));
 				for (const item of ready) {
 					const key = duplicateKey(current, item);
@@ -1722,8 +1721,8 @@ function blinkChecklistProposal(selected) {
 		save.disabled = true;
 		try {
 			const [list, practice] = demo ? [data.applications, data.practice] : await Promise.all([
-				devtrackRequest("/applications", { authenticated: true }),
-				devtrackRequest("/dsa", { authenticated: true })
+				devtrackLoadCollection("applications"),
+				devtrackLoadCollection("practice")
 			]);
 			const current = list.find(entry => entryId(entry) === entryId(item));
 			const target = current?.rounds?.find(entry => String(entry._id) === String(round._id));

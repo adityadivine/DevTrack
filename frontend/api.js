@@ -50,3 +50,41 @@ async function devtrackRequest(path, { method = "GET", authenticated = false, bo
 	if (!response.ok || result === null) throw new Error(result?.error || "DevTrack could not complete the request.");
 	return result;
 }
+
+const devtrackCollectionPaths = {
+	practice: "/api/v1/practice",
+	applications: "/api/v1/applications",
+	sheets: "/api/v1/sheets"
+};
+
+async function devtrackLoadPages(path, { limit = 100, maxPages = 200 } = {}) {
+	if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid page size.");
+	const items = [];
+	const seen = new Set();
+	let cursor = "";
+	for (let page = 0; page < maxPages; page++) {
+		const query = "?limit=" + limit + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+		const result = await devtrackRequest(path + query, { authenticated: true });
+		if (!result || !Array.isArray(result.items)
+			|| !(result.nextCursor === null || (typeof result.nextCursor === "string" && result.nextCursor.length > 0))) {
+			throw new Error("DevTrack returned an invalid page.");
+		}
+		for (const item of result.items) {
+			const id = item && typeof item === "object" ? String(item._id ?? "") : "";
+			if (!id) throw new Error("DevTrack returned a record without a stable ID.");
+			if (seen.has(id)) throw new Error("DevTrack returned a duplicate record while paging.");
+			seen.add(id);
+			items.push(item);
+		}
+		if (result.nextCursor === null) return items;
+		if (result.nextCursor === cursor) throw new Error("DevTrack returned a repeating page cursor.");
+		cursor = result.nextCursor;
+	}
+	throw new Error("This workspace is too large to load at once.");
+}
+
+function devtrackLoadCollection(kind) {
+	const path = devtrackCollectionPaths[kind];
+	if (!path) throw new Error("Unknown collection.");
+	return devtrackLoadPages(path);
+}
