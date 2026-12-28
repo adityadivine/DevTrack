@@ -115,10 +115,20 @@ See [PLAN.md](PLAN.md) for architecture decisions, verification results, and upc
 
 Blink starts in **standard mode**, using on-device BM25 keyword retrieval and rule-based suggestions. It does not contact a model provider. Choose **Use local semantic search** to download the Apache-2.0 Xenova/all-MiniLM-L6-v2 model and run embeddings locally in a browser worker. Similarity is approximate and can return unrelated records; check the linked sources. The model is approximately 24 MB in the tested Node cache, plus runtime assets. Model assets are fetched from Hugging Face and WebAssembly runtime files from a CDN. The first download needs an internet connection. No workspace records are included in those asset requests.
 
-Semantic search currently processes up to 150 field chunks per query, sharing that budget across source categories and records. It combines local similarity with keyword results and falls back to standard mode if the model fails. An optional IndexedDB cache stores derived embeddings under a session-scoped hash. Workspace edits clear the cache; sign out or use **Clear Blink vector data** to remove it manually. Before showing results, Blink verifies selected records against the current workspace; if they changed or cannot be verified, reload and try again. When starting from a fresh checkout, build the browser workers after installing dependencies:
+Semantic search currently processes up to 150 field chunks per query, sharing that budget across source categories and records. It combines local similarity with keyword results through the bounded LangGraph worker and falls back to standard mode if the model or graph worker fails. Searches use only the selected source categories. An optional IndexedDB cache stores derived embeddings under a session-scoped hash. Workspace edits clear the cache; sign out or use **Clear Blink vector data** to remove it manually. Before showing results, Blink verifies selected records against the current workspace; if they changed or cannot be verified, reload and try again. When starting from a fresh checkout, build the browser workers after installing dependencies:
 
 ```powershell
 npm --prefix backend run build:blink
 ```
 
-Blink's answers are assembled using retrieval, deterministic calculations and rules. The separate **experimental local AI excerpts** option downloads the Qwen2.5 0.5B model and requires WebGPU. It accepts only exact excerpts from retrieved sources and otherwise falls back to the rule-based result. One browser smoke test returned two validated, cited excerpts. Broader reliability and grounding evaluation remain in progress. See [BLINK_PLAN.md](BLINK_PLAN.md) for remaining work and measured results.
+Blink's answers are assembled using retrieval, deterministic calculations and rules. The separate **experimental local AI excerpts** option downloads the Qwen2.5 0.5B model and requires WebGPU. It accepts only exact excerpts from bounded, fenced retrieved sources and otherwise falls back to the rule-based result. One browser smoke test returned two validated, cited excerpts. Broader reliability and grounding evaluation remain in progress. See [BLINK_PLAN.md](BLINK_PLAN.md) for remaining work and measured results.
+
+To reproduce offline retrieval measurements with a local MiniLM cache, from `backend`:
+
+```powershell
+$env:BLINK_MODEL_CACHE = '<path to the transformers cache>'  # or BLINK_MODEL_PATH to a model folder
+$env:BLINK_EVAL_SET = 'paraphrase'                           # or 'holdout'
+node blink/evaluate.js
+```
+
+The optional browser benchmark (`node blink/benchmark-browser.js`) requires the same `BLINK_BROWSER_MODULE` and `BLINK_BROWSER_EXECUTABLE` variables as the browser tests and reports warm retrieval and graph-worker timings for synthetic workspaces.

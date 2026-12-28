@@ -1,17 +1,69 @@
-const { join } = require("node:path");
+const fs = require("node:fs");
+const path = require("node:path");
 const blink = require("../../frontend/blink/retrieval");
-const pairs = require("../test/fixtures/blink-paraphrases.json");
-const negatives = require("../test/fixtures/blink-negative-queries.json");
 
-async function main() {
-	if (!process.env.BLINK_MODEL_CACHE) throw new Error("Set BLINK_MODEL_CACHE to a local model cache. This evaluation does not download models.");
-	const { pipeline, env } = await import("@huggingface/transformers");
-	env.cacheDir = process.env.BLINK_MODEL_CACHE;
-	env.allowRemoteModels = process.env.BLINK_ALLOW_MODEL_DOWNLOAD === "1";
+const SETS = {
+	paraphrase: {
+		pairs: path.resolve(__dirname, "../test/fixtures/blink-paraphrases.json"),
+		negatives: path.resolve(__dirname, "../test/fixtures/blink-negative-queries.json")
+	},
+	holdout: {
+		pairs: path.resolve(__dirname, "../test/fixtures/blink-holdout-paraphrases.json"),
+		negatives: path.resolve(__dirname, "../test/fixtures/blink-holdout-negatives.json")
+	}
+};
+
+function isModelDirectory(directory) {
+	return Boolean(directory) && fs.existsSync(path.join(directory, "config.json"));
+}
+
+function resolveLocalModelPath(env = process.env) {
+	const candidates = [];
+	if (env.BLINK_MODEL_PATH) candidates.push(env.BLINK_MODEL_PATH);
+	if (env.BLINK_MODEL_CACHE) {
+		const base = path.join(env.BLINK_MODEL_CACHE, "Xenova", "all-MiniLM-L6-v2");
+		candidates.push(
+			path.join(base, "5356e92506bd45bf15c2295d5c8e19b5bc7abf94"),
+			base,
+			env.BLINK_MODEL_CACHE
+		);
+	}
+	return candidates.find(isModelDirectory) ?? null;
+}
+
+async function loadModel(env = process.env) {
+	const { pipeline, env: transformersEnv } = await import("@huggingface/transformers");
+	const allowDownload = env.BLINK_ALLOW_MODEL_DOWNLOAD === "1";
+	const localPath = resolveLocalModelPath(env);
+	transformersEnv.allowRemoteModels = allowDownload;
+	transformersEnv.allowLocalModels = Boolean(localPath) || !allowDownload;
+	if (env.BLINK_MODEL_CACHE) transformersEnv.cacheDir = env.BLINK_MODEL_CACHE;
+	if (!localPath && !allowDownload) {
+		throw new Error("Set BLINK_MODEL_PATH or BLINK_MODEL_CACHE to a local model directory. This evaluation does not download models unless BLINK_ALLOW_MODEL_DOWNLOAD=1.");
+	}
+	if (localPath) {
+		const model = await pipeline("feature-extraction", localPath, { dtype: "q8" });
+		return { model, source: "local", localPath };
+	}
 	const model = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
 		revision: "5356e92506bd45bf15c2295d5c8e19b5bc7abf94", dtype: "q8"
 	});
+	return { model, source: "download", localPath: null };
+}
+
+async function main() {
+	const setName = process.env.BLINK_EVAL_SET || "paraphrase";
+	const fixture = SETS[setName];
+	if (!fixture) throw new Error("BLINK_EVAL_SET must be one of: " + Object.keys(SETS).join(", "));
+	const pairs = JSON.parse(fs.readFileSync(fixture.pairs, "utf8"));
+	const negatives = JSON.parse(fs.readFileSync(fixture.negatives, "utf8"));
+	const started = Date.now();
+	const loaded = await loadModel();
+	const loadMs = Date.now() - started;
+	const model = loaded.model;
+	const embedStarted = Date.now();
 	const output = await model([...pairs.flat(), ...negatives], { pooling: "mean", normalize: true });
+	const embedMs = Date.now() - embedStarted;
 	const vectors = output.tolist();
 	const queryVariants = [
 		query => "data structures and algorithms: " + query,
@@ -82,7 +134,7 @@ async function main() {
 		}
 		for (const weight of fusionWeights) {
 			const combined = new Map();
-			lexical.forEach((hit, rank) => combined.set(hit.id, (combined.get(hit.id) ?? 0) + 1 / (60 + rank)));
+			lexical.forEach((hit, rank) => combined.set(hit.id, 1 / (60 + rank)));
 			ranked.slice(0, 10).filter(hit => hit.score >= .35).forEach((hit, rank) =>
 				combined.set(hit.id, (combined.get(hit.id) ?? 0) + weight / (60 + rank)));
 			trials[weight] += Number([...combined].sort((a, b) => b[1] - a[1]).slice(0, 5).some(([id]) => id === String(index)));
@@ -100,8 +152,13 @@ async function main() {
 			confidence[threshold + ":" + margin].unrelatedAccepted += Number(highest >= threshold && highest - similarities[1] >= margin);
 		}
 	}
-	console.log(JSON.stringify({ total: pairs.length, recallAt5: totals, fusionWeights: trials,
-		unrelatedQueries: negatives.length, falsePositiveQueries, confidence, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, expansionRecall, ensembleRecall, semanticMisses, dimensions: output.dims[1] }, null, 2));
+	console.log(JSON.stringify({ fixture: setName, total: pairs.length, recallAt5: totals, fusionWeights: trials,
+		unrelatedQueries: negatives.length, falsePositiveQueries, confidence, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, expansionRecall, ensembleRecall, semanticMisses, dimensions: output.dims[1],
+		model: { source: loaded.source, localPath: loaded.localPath, loadMs, embedMs, hardware: { platform: process.platform, arch: process.arch, cores: require("node:os").cpus().length, memoryGB: Math.round(require("node:os").totalmem() / 1073741824) } } }, null, 2));
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+if (require.main === module) {
+	main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
+
+module.exports = { SETS, resolveLocalModelPath, loadModel };

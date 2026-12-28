@@ -9,15 +9,24 @@ async function main() {
 	const executablePath = process.env.BLINK_BROWSER_EXECUTABLE;
 	if (!browserModule || !executablePath) throw new Error("Set BLINK_BROWSER_MODULE and BLINK_BROWSER_EXECUTABLE.");
 	const frontend = path.resolve(__dirname, "../../frontend");
-	const retrieval = await fs.readFile(path.join(frontend, "blink/retrieval.js"));
-	const server = http.createServer((request, response) => {
-		if (request.url === "/retrieval.js") {
-			response.writeHead(200, { "Content-Type": "text/javascript" });
-			response.end(retrieval);
-		} else {
-			response.writeHead(200, { "Content-Type": "text/html" });
-			response.end('<!doctype html><script src="/retrieval.js"></script>');
-		}
+	const server = http.createServer(async (request, response) => {
+		try {
+			const pathname = new URL(request.url, "http://localhost").pathname;
+			if (pathname === "/") {
+				response.writeHead(200, { "Content-Type": "text/html" });
+				response.end('<!doctype html><script src="/blink/retrieval.js"></script>');
+				return;
+			}
+			if (pathname.startsWith("/blink/")) {
+				const file = path.resolve(frontend, "." + pathname);
+				if (!file.startsWith(frontend + path.sep)) throw new Error("Invalid path");
+				response.writeHead(200, { "Content-Type": "text/javascript" });
+				response.end(await fs.readFile(file));
+				return;
+			}
+			response.writeHead(404);
+			response.end();
+		} catch { response.writeHead(404); response.end(); }
 	});
 	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 	let browser;
@@ -45,8 +54,44 @@ async function main() {
 					heapBytes: performance.memory?.usedJSHeapSize ?? null };
 			});
 		});
+		const graphResults = await page.evaluate(async () => {
+			const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+			const ask = (worker, payload) => new Promise((resolve, reject) => {
+				const timeout = setTimeout(() => reject(new Error("Graph worker timed out")), 10000);
+				const handler = event => {
+					if (event.data.id !== payload.id) return;
+					clearTimeout(timeout);
+					worker.removeEventListener("message", handler);
+					event.data.error ? reject(new Error(event.data.error)) : resolve(event.data);
+				};
+				worker.addEventListener("message", handler);
+				worker.postMessage(payload);
+			});
+			const results = [];
+			for (const count of [100, 1000, 5000]) {
+				const workspace = { practice: Array.from({ length: count }, (_, i) => ({
+					_id: String(i), problem: "Synthetic problem " + i, state: "Solved",
+					tags: [i % 7 ? "arrays" : "graphs"], notes: "Review boundary cases and queue traversal for this synthetic record."
+				})) };
+				const docs = BlinkRetrieval.documents(workspace);
+				const worker = new Worker("/blink/graph-worker.js");
+				const times = [];
+				let response;
+				for (let iteration = 0; iteration < 4; iteration++) {
+					const start = performance.now();
+					response = await ask(worker, { id: iteration, query: "queue traversal boundary", documents: docs,
+						workspace: { practice: workspace.practice, applications: [] }, today: "2026-01-04" });
+					if (iteration) times.push(performance.now() - start);
+				}
+				worker.terminate();
+				results.push({ records: count, chunks: docs.length, hits: response.hits.length,
+					evidence: response.evidence, medianInvokeMs: median(times) });
+			}
+			return results;
+		});
 		console.log(JSON.stringify({ platform: os.platform(), release: os.release(), cpu: os.cpus()[0]?.model,
-			browser: browser.version(), results, notes: "Warm synthetic runs; heap is a browser-reported snapshot, not peak memory. No model inference." }, null, 2));
+			browser: browser.version(), results, graphResults,
+			notes: "Warm synthetic runs; heap is a browser-reported snapshot, not peak memory. Graph timings include structured-clone and worker messaging. No model inference." }, null, 2));
 	} finally {
 		if (browser) await browser.close();
 		await new Promise(resolve => server.close(resolve));
