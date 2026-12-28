@@ -388,3 +388,5 @@ The workspace sidebar now offers a JSON export of practice, applications and stu
 The server now stops accepting connections and disconnects MongoDB on termination, with a ten-second deadline. The full 17-test suite passed with a disposable database and browser. The Windows shutdown test invoked the signal handler through a child-process message because Windows does not provide POSIX signal behavior; the actual SIGTERM path is exercised by the CI test on Linux and remains unverified until that workflow runs. Startup failure behavior, structured logging and monitoring remain open.
 
 An initial MongoDB connection failure now initiates shutdown and exits with a nonzero status; a local test against an unavailable port passed. This does not yet cover every later database-disconnect or restart scenario. Structured logging, monitoring and deployed recovery checks remain open.
+
+The retrospective browser regression now checks page overflow at 320, 390, 768 and 1440 px; it passed locally. This automated dimension check does not replace visual review or a screen-reader audit.

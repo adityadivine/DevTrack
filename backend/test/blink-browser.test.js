@@ -74,6 +74,11 @@ test("Blink invalidates stale cross-tab results and saves demo retrospectives", 
 		const notes = await first.evaluate(() => JSON.parse(localStorage.getItem("devtrack.workspace.demo.v1")).applications[0].rounds[0].notes);
 		assert.match(notes, /Existing notes/);
 		assert.match(notes, /Questions asked: queue traversal/);
+		for (const width of [320, 390, 768, 1440]) {
+			await first.setViewportSize({ width, height: 900 });
+			assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true,
+				"Retrospective should fit at " + width + "px");
+		}
 	} finally {
 		if (browser) await browser.close();
 		await new Promise(resolve => server.close(resolve));
