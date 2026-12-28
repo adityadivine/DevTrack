@@ -120,6 +120,7 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		const context = await browser.newContext();
 		await context.addInitScript(value => localStorage.setItem("token", value), token);
 		const page = await context.newPage();
+		page.setDefaultTimeout(5000);
 		await page.goto(origin + "/dashboard.html#assistant");
 		const [calendarDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export calendar" }).click()]);
 		const calendarText = await fs.readFile(await calendarDownload.path(), "utf8");
@@ -157,5 +158,13 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		await api("/dsa/" + practice._id, "PUT", { problem: "Renamed traversal" }, token);
 		await page.getByRole("button", { name: "Save retrospective and selected tasks" }).click();
 		await page.getByText("A selected practice problem changed or is no longer available. Reload and review again.").waitFor();
+		await page.goto(origin + "/dashboard.html#practice");
+		await page.reload();
+		await page.getByRole("button", { name: "Edit Renamed traversal" }).click();
+		await page.getByLabel("Private notes").fill("Unsaved notes to preserve");
+		await api("/dsa/" + practice._id, "PUT", { notes: "Updated in another client" }, token);
+		await page.getByRole("button", { name: "Save entry" }).click();
+		await page.getByText("This problem changed during editing. Refresh and try again.").waitFor();
+		assert.equal(await page.getByLabel("Private notes").inputValue(), "Unsaved notes to preserve");
 	} finally { if (browser) await browser.close(); }
 });
