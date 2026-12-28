@@ -146,6 +146,16 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		assert.equal(Object.hasOwn(exported.account, "password"), false);
 		assert.deepEqual(exported.records.practice.map(item => item.problem), ["Queue traversal"]);
 		assert.equal(JSON.stringify(exported).includes(token), false);
+		await page.goto(origin + "/dashboard.html#applications");
+		await page.getByRole("button", { name: "Board", exact: true }).click();
+		await page.getByRole("button", { name: "Edit Example" }).click();
+		await page.getByLabel("Stage", { exact: true }).selectOption("Offer");
+		await page.getByRole("button", { name: "Save entry" }).click();
+		await page.getByRole("heading", { name: "Offer · 1" }).waitFor();
+		const moved = (await api("/applications", "GET", undefined, token)).find(item => item._id === application._id);
+		assert.equal(moved.status, "Offer");
+		assert.ok(moved.timeline.some(event => event.text.includes("Offer")));
+		await page.goto(origin + "/dashboard.html#assistant");
 		await page.getByRole("button", { name: "Review a past interview" }).click();
 		await page.getByLabel("Questions asked").fill("queue traversal");
 		await page.getByRole("button", { name: "Preview retrospective" }).click();

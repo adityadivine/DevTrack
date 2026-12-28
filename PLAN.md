@@ -429,6 +429,8 @@ The weekly report compares saved recall ratings for the current and previous sev
 
 Applications now have a list/board switch. The board groups the filtered records by stage and uses the existing accessible editor to change stages; it does not offer drag-and-drop. A 390 px demo browser test switched to the board, changed a stage, checked the updated count and detected no page-width overflow. Signed-in board testing, visual review at other widths and a screen-reader audit remain open.
 
+Follow-up: a signed-in browser test against disposable MongoDB verified that moving an application through the board editor persists the new stage and records a timeline event. Visual review at other widths and a screen-reader audit remain open.
+
 Unknown accounts and accounts without a local password now perform a dummy bcrypt comparison before receiving the same invalid-credentials response as an incorrect password. A disposable-database test verified response equivalence and successful sign-in, and all 26 tests passed with a local browser. This reduces one timing discrepancy but does not establish constant-time authentication or eliminate account enumeration elsewhere.
 
 Successful sign-ins are now excluded from the failed-attempt budget; an isolated HTTP test verifies that successes do not consume the budget and repeated failures still receive 429. The process-local and proxy limitations above remain.
