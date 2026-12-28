@@ -12,7 +12,7 @@ const labels = {
 	sheets: ["Study sheets", "Group existing practice problems into reusable plans."],
 	report: ["Weekly report", "Review the last seven days and see what is due next."],
 	assistant: ["Blink", "Find relevant records and get a prep plan based on your workspace."],
-	import: ["Import CSV", "Map your spreadsheet columns and review the results before saving."]
+	import: ["Import", "Import a CSV spreadsheet or restore a workspace JSON export."]
 };
 const endpoint = { practice: "/dsa", applications: "/applications" };
 let data;

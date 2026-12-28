@@ -25,6 +25,119 @@ async function signIn() {
 	return login.result.token;
 }
 
+test("the import view previews and restores a workspace JSON export with validation and deduplication", {
+	skip, timeout: 60000
+}, async () => {
+	const token = await signIn();
+	const existing = await api("/dsa", { method: "POST", token,
+		body: { problem: "Existing Problem", platform: "LeetCode", difficulty: "Easy", state: "Solved", notes: "Keep this note" } });
+	assert.equal(existing.status, 201);
+	const keepId = existing.result._id;
+	const payload = {
+		format: "devtrack-account-export", version: 1, exportedAt: "2030-01-05T10:00:00.000Z",
+		account: { email: "ignored@example.test" },
+		records: {
+			practice: [
+				{ _id: "old-graph", problem: "Imported Graph", platform: "LeetCode", difficulty: "Medium", state: "Solved",
+					tags: ["graphs", "BFS"], notes: "Use a queue.", url: "https://example.test/graph",
+					solvedAt: "2030-01-02T10:00:00.000Z", userId: "someone-else" },
+				{ _id: "old-existing", problem: " existing   problem ", platform: "LEETCODE", difficulty: "Hard", state: "Attempted" },
+				{ _id: "old-broken", problem: "Broken Date", platform: "LeetCode", difficulty: "Easy", state: "Solved", reviewOn: "2030-02-30" }
+			],
+			applications: [{
+				_id: "old-app", company: "Acme", role: "Engineer", status: "Applied", notes: "Round one booked",
+				rounds: [{ title: "Screen", problemIds: ["old-graph", keepId, "missing"] }]
+			}],
+			sheets: [{ _id: "old-sheet", title: "Imported sheet", problemIds: ["old-graph", keepId] }]
+		}
+	};
+	const text = JSON.stringify(payload);
+	let browser;
+	try {
+		browser = await require(browserModule).chromium.launch({ executablePath: browserExecutable, headless: true });
+		const context = await browser.newContext();
+		await context.addInitScript(token => localStorage.setItem("token", token), token);
+		const page = await context.newPage();
+		page.setDefaultTimeout(10000);
+		await page.goto(origin + "/dashboard.html#import");
+		await page.getByRole("heading", { name: "Restore workspace JSON" }).waitFor();
+		await page.locator('input[type="file"][accept*=".json"]').setInputFiles({
+			name: "workspace.json", mimeType: "application/json", buffer: Buffer.from(text)
+		});
+		await page.waitForFunction(value => [...document.querySelectorAll("textarea")].some(node => node.value === value), text);
+		await page.getByRole("button", { name: "Review JSON file" }).click();
+		await page.getByRole("heading", { name: "Import preview" }).waitFor();
+		await page.getByText("1 ready · 1 duplicate · 1 rejected").waitFor();
+		await page.getByText("problem 3 · Broken Date").waitFor();
+		assert.equal(await page.getByRole("button", { name: "Import 3 records" }).isEnabled(), true);
+		await page.getByRole("button", { name: "Import 3 records" }).click();
+		await page.getByText("Import finished with 3 records. Review the rejected entries below.").waitFor();
+		await page.getByRole("heading", { name: "Import result" }).waitFor();
+		await page.getByText("1 problem imported").waitFor();
+		await page.getByText("problem 3 · Broken Date").waitFor();
+		await page.getByRole("link", { name: "Practice" }).click();
+		await page.getByText("2 of 2 entries").waitFor();
+		await page.getByText("Imported Graph").first().waitFor();
+		await page.getByRole("link", { name: "Applications" }).click();
+		await page.getByText("Acme").first().waitFor();
+		await page.getByRole("link", { name: "Study sheets" }).click();
+		await page.getByText("Imported sheet").first().waitFor();
+
+		const [practice, applications, sheets] = await Promise.all([
+			api("/dsa", { token }), api("/applications", { token }), api("/sheets", { token })
+		]);
+		assert.equal(practice.result.length, 2);
+		const original = practice.result.find(item => item._id === keepId);
+		assert.equal(original.notes, "Keep this note");
+		const imported = practice.result.find(item => item.problem === "Imported Graph");
+		assert.ok(imported);
+		assert.equal(imported.userId, original.userId);
+		assert.equal(imported.reviews?.length ?? 0, 0);
+		assert.equal(applications.result.length, 1);
+		assert.deepEqual(applications.result[0].rounds[0].problemIds, [imported._id, keepId]);
+		assert.equal(sheets.result.length, 1);
+		assert.deepEqual(sheets.result[0].problemIds, [imported._id, keepId]);
+	} finally { if (browser) await browser.close(); }
+});
+
+test("the demo workspace restores JSON into the labeled browser store and reports rejected rows", {
+	skip, timeout: 60000
+}, async () => {
+	const payload = {
+		format: "devtrack-workspace", version: 1,
+		records: {
+			practice: [
+				{ _id: "demo-import-1", problem: "Flow Import", platform: "Manual", difficulty: "Easy", state: "Solved", tags: [" import "] },
+				{ _id: "demo-import-2", problem: "Bad Link", platform: "Manual", difficulty: "Easy", state: "Solved", url: "javascript:alert(1)" }
+			],
+			applications: [], sheets: []
+		}
+	};
+	let browser;
+	try {
+		browser = await require(browserModule).chromium.launch({ executablePath: browserExecutable, headless: true });
+		const context = await browser.newContext();
+		const page = await context.newPage();
+		page.setDefaultTimeout(10000);
+		await page.goto(origin + "/dashboard.html?demo=1#import");
+		await page.getByRole("heading", { name: "Restore workspace JSON" }).waitFor();
+		await page.getByLabel("Or paste workspace JSON").fill(JSON.stringify(payload));
+		await page.getByRole("button", { name: "Review JSON file" }).click();
+		await page.getByText("1 ready · 0 duplicate · 1 rejected").waitFor();
+		await page.getByRole("button", { name: "Import 1 record" }).click();
+		await page.getByText("Import finished with 1 record. Review the rejected entries below.").waitFor();
+		await page.getByText("1 problem imported").waitFor();
+		await page.getByRole("link", { name: "Practice" }).click();
+		await page.getByText("Flow Import").first().waitFor();
+		await page.reload();
+		await page.getByText("Flow Import").first().waitFor();
+		const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("devtrack.workspace.demo.v1") ?? "null"));
+		assert.ok(stored);
+		assert.equal(stored.practice.filter(item => item.problem === "Flow Import").length, 1);
+		assert.equal(stored.practice.some(item => item.problem === "Bad Link"), false);
+	} finally { if (browser) await browser.close(); }
+});
+
 test("the dashboard loads all records through cursor-paginated versioned endpoints", {
 	skip, timeout: 60000
 }, async () => {

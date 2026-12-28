@@ -12,6 +12,7 @@ const { recallRatings, nextReview, timelineEvents } = require("../frontend/prep-
 const { createAuthLimiter } = require("./auth-rate-limit");
 const { createMailer } = require("./mailer");
 const { requestObservability } = require("./observability");
+const DevTrackImport = require("../frontend/workspace-import");
 
 require("dotenv").config({ quiet: true });
 
@@ -266,7 +267,11 @@ app.use(cors((req, callback) => {
 	const sameOrigin = origin === `${req.protocol}://${req.get("host")}`;
 	callback(null, { origin: !origin || sameOrigin || allowedOrigins.includes(origin) });
 }));
-app.use(express.json({ limit: "100kb" }));
+// Workspace JSON restores can exceed the normal request limit. Skip the default
+// parser for that route; it authenticates first, then reads up to 2 MB.
+const jsonBodyParser = express.json({ limit: "100kb" });
+const importBodyParser = express.json({ limit: "2mb" });
+app.use((req, res, next) => req.path === "/api/v1/account/import" ? next() : jsonBodyParser(req, res, next));
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 
 // ===================== GOOGLE CLIENT =====================
@@ -676,6 +681,107 @@ app.get("/api/v1/account/export", authMiddleware, async (req, res, next) => {
 			},
 			records: { practice, applications, sheets }
 		});
+	} catch (error) { next(error); }
+});
+
+app.post("/api/v1/account/import", authMiddleware, importBodyParser, async (req, res, next) => {
+	try {
+		const userId = req.user.userId;
+		const [practice, applications, sheets] = await Promise.all([
+			DSA.find({ userId }).select("_id problem platform").lean(),
+			Application.find({ userId }).select("_id company role").lean(),
+			Sheet.find({ userId }).select("_id title").lean()
+		]);
+		let plan;
+		try { plan = DevTrackImport.planWorkspaceImport(req.body, { practice, applications, sheets }); }
+		catch (error) { return res.status(400).json({ error: error.message, code: "INVALID_IMPORT" }); }
+
+		const imported = { practice: 0, applications: 0, sheets: 0 };
+		const duplicates = {
+			practice: plan.collections.practice.duplicates.length,
+			applications: plan.collections.applications.duplicates.length,
+			sheets: plan.collections.sheets.duplicates.length
+		};
+		const rejected = [];
+		for (const kind of DevTrackImport.collections) {
+			for (const item of plan.collections[kind].rejected) rejected.push({ kind, ...item });
+		}
+		const now = new Date();
+		const nowIso = now.toISOString();
+		const idMap = new Map();
+		const validPracticeIds = new Set(practice.map(item => String(item._id)));
+		const practiceByReadyIndex = new Map();
+		let droppedLinks = 0;
+
+		for (const duplicate of plan.collections.practice.duplicates) {
+			if (duplicate.match !== "existing" || !duplicate.targetId) continue;
+			for (const sourceId of duplicate.sourceIds) idMap.set(sourceId, duplicate.targetId);
+		}
+		for (const [readyIndex, entry] of plan.collections.practice.ready.entries()) {
+			try {
+				const created = await DSA.create({
+					...entry.record,
+					solvedAt: entry.record.state === "Solved"
+						? entry.record.solvedAt ? new Date(entry.record.solvedAt) : now : null,
+					userId
+				});
+				imported.practice++;
+				practiceByReadyIndex.set(readyIndex, String(created._id));
+				validPracticeIds.add(String(created._id));
+				for (const sourceId of entry.sourceIds) idMap.set(sourceId, String(created._id));
+			} catch (error) {
+				rejected.push({ kind: "practice", index: entry.index, label: entry.label, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
+			}
+		}
+		for (const duplicate of plan.collections.practice.duplicates) {
+			if (duplicate.match !== "file") continue;
+			const target = practiceByReadyIndex.get(duplicate.readyIndex);
+			if (target) for (const sourceId of duplicate.sourceIds) idMap.set(sourceId, target);
+		}
+		const remapProblems = ids => {
+			const mapped = [];
+			const seen = new Set();
+			let dropped = 0;
+			for (const id of ids) {
+				const target = idMap.get(id) ?? (validPracticeIds.has(id) ? id : "");
+				if (!target) { dropped++; continue; }
+				if (!seen.has(target)) { seen.add(target); mapped.push(target); }
+			}
+			return { mapped, dropped };
+		};
+
+		for (const entry of plan.collections.applications.ready) {
+			try {
+				let dropped = 0;
+				const rounds = entry.record.rounds.map(round => {
+					const result = remapProblems(round.problemIds);
+					dropped += result.dropped;
+					return { ...round, problemIds: result.mapped };
+				});
+				const events = entry.record.timeline.length ? entry.record.timeline : timelineEvents(null, entry.record, nowIso);
+				await Application.create({
+					...entry.record,
+					rounds,
+					timeline: events.map(event => ({ at: new Date(event.at), text: event.text })),
+					userId
+				});
+				imported.applications++;
+				droppedLinks += dropped;
+			} catch (error) {
+				rejected.push({ kind: "applications", index: entry.index, label: entry.label, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
+			}
+		}
+		for (const entry of plan.collections.sheets.ready) {
+			try {
+				const result = remapProblems(entry.record.problemIds);
+				await Sheet.create({ title: entry.record.title, problemIds: result.mapped, userId });
+				imported.sheets++;
+				droppedLinks += result.dropped;
+			} catch (error) {
+				rejected.push({ kind: "sheets", index: entry.index, label: entry.label, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
+			}
+		}
+		res.json({ format: plan.format, version: plan.version, imported, duplicates, rejected, droppedLinks });
 	} catch (error) { next(error); }
 });
 

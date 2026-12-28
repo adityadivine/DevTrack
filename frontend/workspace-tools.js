@@ -1357,6 +1357,158 @@ function workspaceImport() {
 	preview.hidden = true;
 	panel.append(element("p", "tool-muted", "Use a comma-separated file with a header row. Existing matches by name and platform, or company and role, are skipped."),
 		kind.label, file.label, input.label, parse, status, mapping, preview);
+	return [panel, workspaceJsonImport()];
+}
+
+function workspaceJsonImport() {
+	const panel = toolPanel("Restore workspace JSON");
+	const file = control("Upload workspace JSON", "input", { type: "file", accept: ".json,application/json" });
+	const input = control("Or paste workspace JSON", "textarea", {
+		placeholder: '{"format":"devtrack-workspace","version":1,"records":{"practice":[]}}'
+	});
+	const preview = element("div", "import-preview");
+	const status = statusText();
+	const names = { practice: "problems", applications: "applications", sheets: "study sheets" };
+	const singular = { practice: "problem", applications: "application", sheets: "study sheet" };
+	let payload = null;
+	let planning = null;
+	let generation = 0;
+
+	const reportList = report => {
+		const list = element("ul", "event-list import-rows");
+		for (const kind of DevTrackImport.collections) {
+			const imported = report.imported?.[kind] ?? 0;
+			const duplicates = report.duplicates?.[kind] ?? 0;
+			const row = element("li");
+			row.append(element("strong", "", imported + " " + (imported === 1 ? singular[kind] : names[kind]) + " imported"),
+				element("span", "badge", duplicates + (duplicates === 1 ? " duplicate" : " duplicates")));
+			list.append(row);
+		}
+		for (const item of report.rejected ?? []) {
+			const row = element("li");
+			row.append(element("strong", "", (singular[item.kind] ?? item.kind) + " " + item.index + " · " + item.label),
+				element("span", "badge", "Rejected"), element("span", "tool-muted", item.reason));
+			list.append(row);
+		}
+		if (report.droppedLinks) {
+			list.append(element("li", "", report.droppedLinks + (report.droppedLinks === 1
+				? " unavailable linked problem was removed." : " unavailable linked problems were removed.")));
+		}
+		return list;
+	};
+
+	const setDisabled = disabled => {
+		for (const node of panel.querySelectorAll("input,textarea,button")) node.disabled = disabled;
+	};
+	const invalidate = () => {
+		generation++;
+		payload = null;
+		planning = null;
+		preview.hidden = true;
+		preview.replaceChildren();
+	};
+	const review = () => {
+		try {
+			payload = DevTrackImport.parseWorkspaceText(input.input.value);
+			planning = DevTrackImport.planWorkspaceImport(payload, data);
+			const summary = DevTrackImport.summarize(planning);
+			const ready = DevTrackImport.collections.reduce((total, kind) => total + summary[kind].ready, 0);
+			preview.replaceChildren(element("h3", "", "Import preview"));
+			const counts = element("ul", "event-list import-rows");
+			for (const kind of DevTrackImport.collections) {
+				const row = element("li");
+				row.append(element("strong", "", names[kind]), element("span", "badge",
+					summary[kind].ready + " ready · " + summary[kind].duplicates + " duplicate · " + summary[kind].rejected + " rejected"));
+				counts.append(row);
+			}
+			preview.append(counts);
+			const rejected = DevTrackImport.collections.flatMap(kind =>
+				planning.collections[kind].rejected.map(item => ({ kind, ...item })));
+			if (rejected.length) {
+				const list = element("ul", "event-list import-rows");
+				for (const item of rejected.slice(0, 20)) {
+					const row = element("li");
+					row.append(element("strong", "", (singular[item.kind] ?? item.kind) + " " + item.index + " · " + item.label),
+						element("span", "badge", "Rejected"), element("span", "tool-muted", item.reason));
+					list.append(row);
+				}
+				if (rejected.length > 20) list.append(element("li", "", "+ " + (rejected.length - 20) + " more rejected records."));
+				preview.append(element("h3", "", "Rejected before import"), list);
+			}
+			preview.append(element("p", "tool-muted", demo
+				? "Demo import saves the accepted records in this browser. Existing matches are skipped."
+				: "The server rechecks duplicates and validates every record during import. Existing matches are skipped."));
+			const confirm = toolButton("Import " + ready + (ready === 1 ? " record" : " records"), async () => {
+				setDisabled(true);
+				confirm.disabled = true;
+				status.textContent = "";
+				try {
+					let report;
+					if (demo) {
+						report = DevTrackImport.applyPlan(planning, data, {
+							newId: () => crypto.randomUUID(),
+							now: new Date(),
+							initialTimeline: (record, nowIso) => prepRules.timelineEvents(null, record, nowIso)
+						});
+						data = report.data;
+						localStorage.setItem(demoKey, JSON.stringify(data));
+						clearChangedWorkspaceVectors();
+					} else {
+						report = await devtrackRequest("/api/v1/account/import", { method: "POST", authenticated: true, body: payload });
+						const [practice, applications, sheets] = await Promise.all([
+							devtrackLoadCollection("practice"), devtrackLoadCollection("applications"), devtrackLoadCollection("sheets")
+						]);
+						data = { practice, applications, sheets };
+						clearChangedWorkspaceVectors();
+						signalWorkspaceChange();
+					}
+					payload = null;
+					planning = null;
+					input.input.value = "";
+					file.input.value = "";
+					preview.replaceChildren(element("h3", "", "Import result"), reportList(report));
+					preview.hidden = false;
+					const imported = DevTrackImport.collections.reduce((total, kind) => total + (report.imported?.[kind] ?? 0), 0);
+					status.textContent = "Import finished with " + imported + (imported === 1 ? " record." : " records.")
+						+ (report.rejected?.length ? " Review the rejected entries below." : "");
+					announce("Workspace import finished.");
+					setDisabled(false);
+					confirm.disabled = true;
+				} catch (error) {
+					setDisabled(false);
+					confirm.disabled = false;
+					status.textContent = "Import failed. " + error.message;
+				}
+			}, true);
+			confirm.disabled = !ready;
+			preview.append(confirm);
+			preview.hidden = false;
+			status.textContent = "";
+		} catch (error) {
+			invalidate();
+			status.textContent = error.message;
+		}
+	};
+	const parse = toolButton("Review JSON file", review, true);
+	file.input.addEventListener("change", async () => {
+		invalidate();
+		status.textContent = "";
+		const selected = file.input.files[0];
+		if (!selected) return;
+		if (selected.size > DevTrackImport.limits.bytes) {
+			status.textContent = "Workspace JSON must be smaller than 2 MB.";
+			return;
+		}
+		const version = generation;
+		try {
+			const text = await selected.text();
+			if (version === generation) input.input.value = text;
+		} catch { status.textContent = "Could not read this file."; }
+	});
+	input.input.addEventListener("input", () => { invalidate(); status.textContent = ""; });
+	preview.hidden = true;
+	panel.append(element("p", "tool-muted", "Import a JSON export from the workspace or account page. Profile details in the file are ignored; records are added to this workspace."),
+		file.label, input.label, parse, status, preview);
 	return panel;
 }
 
