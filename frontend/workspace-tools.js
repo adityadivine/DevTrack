@@ -188,7 +188,8 @@ function collectEntryDetails(kind, item) {
 async function writeEntry(kind, item, payload, timestamp = new Date().toISOString()) {
 	const id = item && entryId(item);
 	if (!demo) return devtrackRequest(endpoint[kind] + (id ? "/" + encodeURIComponent(id) : ""), {
-		method: id ? "PUT" : "POST", authenticated: true, body: payload
+		method: id ? "PUT" : "POST", authenticated: true,
+		body: id && Number.isSafeInteger(item.__v) ? { ...payload, recordVersion: item.__v } : payload
 	});
 	const { recallRating, reviewDay, ...fields } = payload;
 	const changed = { ...item, ...fields, _id: id ?? crypto.randomUUID(), createdAt: item?.createdAt ?? timestamp };

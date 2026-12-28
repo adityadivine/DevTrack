@@ -55,6 +55,10 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	}
 	const solved = await request("/dsa/" + problem._id, { method: "PUT", token: owner, body: { state: "Solved" } });
 	assert.ok(Date.parse(solved.solvedAt));
+	await request("/dsa/" + problem._id, { method: "PUT", token: owner, expected: 409,
+		body: { notes: "Stale edit", recordVersion: problem.__v } });
+	await request("/dsa/" + problem._id, { method: "PUT", token: owner, expected: 400,
+		body: { notes: "Invalid version", recordVersion: "0" } });
 	const revised = await request("/dsa/" + problem.id, { method: "PUT", token: owner, body: { reviewOn: "" } });
 	assert.equal(revised.solvedAt, solved.solvedAt);
 	assert.equal(revised.notes, "Start with a queue.");
@@ -81,6 +85,8 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	const advanced = await request("/applications/" + application._id, {
 		method: "PUT", token: owner, body: { status: "Interview" }
 	});
+	await request("/applications/" + application._id, { method: "PUT", token: owner, expected: 409,
+		body: { notes: "Stale edit", recordVersion: application.__v } });
 	assert.equal(advanced.status, "Interview");
 	assert.equal(advanced.followUpOn, "2030-03-01");
 	assert.equal(advanced.notes, "Send portfolio");

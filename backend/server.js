@@ -414,6 +414,10 @@ app.put("/dsa/:id", authMiddleware, resolveLegacyId(DSA), async (req, res) => {
 	try {
 		const entry = await DSA.findOne(entryFilter(req));
 		if (!entry) return res.status(404).json({ error: "DSA entry not found" });
+		if (Object.hasOwn(req.body, "recordVersion")) {
+			if (!Number.isSafeInteger(req.body.recordVersion) || req.body.recordVersion < 0) return res.status(400).json({ error: "Invalid record version" });
+			if (req.body.recordVersion !== (entry.__v ?? 0)) return res.status(409).json({ error: "This problem changed during editing. Refresh and try again." });
+		}
 		const wasSolved = entry.state === "Solved";
 		entry.set(copyFields(req.body, problemFields));
 		if (Object.hasOwn(req.body, "recallRating")) {
@@ -468,6 +472,10 @@ app.put("/applications/:id", authMiddleware, resolveLegacyId(Application), async
 	try {
 		const entry = await Application.findOne(entryFilter(req));
 		if (!entry) return res.status(404).json({ error: "Application not found" });
+		if (Object.hasOwn(req.body, "recordVersion")) {
+			if (!Number.isSafeInteger(req.body.recordVersion) || req.body.recordVersion < 0) return res.status(400).json({ error: "Invalid record version" });
+			if (req.body.recordVersion !== (entry.__v ?? 0)) return res.status(409).json({ error: "This application changed. Reload and try again." });
+		}
 		if (Object.hasOwn(req.body, "roundVersion") && req.body.roundVersion !== (entry.__v ?? 0)) {
 			return res.status(409).json({ error: "This application changed. Reload and try again." });
 		}
