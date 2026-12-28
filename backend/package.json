@@ -11,6 +11,8 @@
     "dev": "node --watch server.js",
     "test": "node --test",
     "check": "node --check server.js",
+    "backup": "node tools/backup-restore.js backup",
+    "restore": "node tools/backup-restore.js restore",
     "build:blink": "esbuild blink/graph.js --bundle --minify --platform=browser --format=iife --outfile=../frontend/blink/graph-worker.js && esbuild blink/embedding.js --bundle --minify --platform=browser --format=esm --outfile=../frontend/blink/embedding-worker.js && esbuild blink/generation.js --bundle --minify --platform=browser --format=esm --outfile=../frontend/blink/generation-worker.js"
   },
   "keywords": [],

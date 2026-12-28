@@ -91,7 +91,7 @@ $env:BLINK_BROWSER_EXECUTABLE = 'C:\Program Files\Google\Chrome\Application\chro
 npm --prefix backend test
 ```
 
-`GET /api/health` reports process health. `GET /api/ready` reports MongoDB readiness.
+`GET /api/health` reports process health. `GET /api/ready` reports MongoDB readiness. Every response includes an `X-Request-Id` header (an incoming safe ID is reused; otherwise a UUID is generated), and error responses include `requestId` plus a stable `code` for 404 and malformed/oversized JSON bodies. The server writes one JSON request log line per response with path only (no query string), status and duration; request bodies, headers, emails and notes are not logged. See [OPERATIONS.md](OPERATIONS.md) for backup/restore commands, logging, monitoring and rollback runbooks, including which items still require a hosted environment.
 
 The optional browser regression tests use the installed `playwright-core` development dependency and a local Chromium-compatible browser. Set `BLINK_BROWSER_MODULE` to the absolute path of `backend/node_modules/playwright-core`, and `BLINK_BROWSER_EXECUTABLE` to the browser executable. With `DEVTRACK_TEST_URL` pointing to the disposable server, `npm --prefix backend test` also exercises the signed-in retrospective flow. CI builds the Blink workers and runs these browser checks against its MongoDB service.
 
@@ -102,6 +102,8 @@ DevTrack uses HTML, CSS, and browser JavaScript. Express serves the app and auth
 The versioned read endpoints `/api/v1/practice`, `/api/v1/applications`, and `/api/v1/sheets` accept a bearer token or session cookie and return `{ items, nextCursor }`. Use `limit` from 1 to 100 (default 50), then pass the returned `cursor` to request the next page. Pages are ordered by descending stable record ID and are owner-scoped. They are not a transactionally frozen snapshot if records change while paging. The dashboard, calendar export and Blink source-freshness check follow these pages at 100 records per page and reject malformed, duplicate or repeating page responses. Legacy `/dsa`, `/applications` and `/sheets` full-list routes remain available for older clients, and writes continue through the existing routes with optional `recordVersion` checks.
 
 Use **Export workspace** in the sidebar or **Export workspace JSON** on the account page to download your account profile, practice records, applications and study sheets as JSON. The file contains private notes and other workspace details; store it carefully. Demo exports contain only demo records. The export excludes credentials, and the profile and record collections are queried separately, so concurrent edits may not appear as a single atomic snapshot. JSON re-import is not yet available.
+
+For local backup and restore drills, `npm --prefix backend run backup -- --out <new-directory>` exports each collection to Extended JSON with a manifest written last, and `npm --prefix backend run restore -- --in <directory> --confirm-database <target-name>` verifies file counts before restoring into an empty database. See [OPERATIONS.md](OPERATIONS.md) for the exact commands, safeguards and production backup requirements.
 
 **Export calendar** downloads an `.ics` file with dated reviews, open-application follow-ups and interview rounds as all-day events. Event titles include problem and company names, so check the privacy settings of any calendar you import into. This is a snapshot, not a live sync; export again after dates change.
 

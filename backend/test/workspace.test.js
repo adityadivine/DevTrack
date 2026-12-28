@@ -34,7 +34,10 @@ test("incorrect passwords and unknown accounts receive the same login response",
 		body: { email: randomUUID() + "@example.test", password: "WrongPassword42!" } });
 	const wrong = await request("/login", { method: "POST", expected: 401,
 		body: { email: identity.email, password: "WrongPassword42!" } });
-	assert.deepEqual(unknown, wrong);
+	assert.equal(unknown.error, wrong.error);
+	assert.equal(typeof unknown.requestId, "string");
+	assert.equal(typeof wrong.requestId, "string");
+	assert.ok(unknown.requestId && wrong.requestId);
 	assert.ok((await request("/login", { method: "POST", body: identity })).token);
 });
 
@@ -46,6 +49,16 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	assert.equal(health.headers.get("x-content-type-options"), "nosniff");
 	assert.equal(health.headers.get("x-frame-options"), "DENY");
 	assert.equal(health.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+	assert.match(health.headers.get("x-request-id") ?? "", /^[a-f\d-]{36}$/);
+	const missing = await fetch(origin + "/not-a-real-route?token=private", { headers: { "X-Request-Id": "trace-integration-1" } });
+	assert.equal(missing.status, 404);
+	assert.equal(missing.headers.get("x-request-id"), "trace-integration-1");
+	assert.deepEqual(await missing.json(), { error: "Route not found", code: "NOT_FOUND", requestId: "trace-integration-1" });
+	const malformed = await fetch(origin + "/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"name":"test"' });
+	assert.equal(malformed.status, 400);
+	const malformedBody = await malformed.json();
+	assert.equal(malformedBody.code, "INVALID_JSON");
+	assert.equal(malformedBody.requestId, malformed.headers.get("x-request-id"));
 	const [owner, stranger] = await Promise.all([account(), account()]);
 	await request("/dsa", { expected: 401 });
 	await request("/api/account", { expected: 401 });

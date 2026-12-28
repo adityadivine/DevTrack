@@ -11,6 +11,7 @@ const path = require("node:path");
 const { recallRatings, nextReview, timelineEvents } = require("../frontend/prep-rules");
 const { createAuthLimiter } = require("./auth-rate-limit");
 const { createMailer } = require("./mailer");
+const { requestObservability } = require("./observability");
 
 require("dotenv").config({ quiet: true });
 
@@ -245,6 +246,7 @@ app.disable("x-powered-by");
 const proxyHops = process.env.TRUST_PROXY_HOPS || "0";
 if (!/^[0-5]$/.test(proxyHops)) throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 5");
 if (proxyHops !== "0") app.set("trust proxy", Number(proxyHops));
+app.use(requestObservability());
 app.use((req, res, next) => {
 	res.set({
 		"X-Content-Type-Options": "nosniff",
@@ -960,13 +962,20 @@ app.put("/sheets/:id", authMiddleware, async (req, res) => {
 app.delete("/sheets/:id", authMiddleware, deleteOwnedRecord(Sheet, "Study sheet"));
 
 app.use((req, res) => {
-	res.status(404).json({ error: "Route not found" });
+	res.status(404).json({ error: "Route not found", code: "NOT_FOUND" });
 });
 
 app.use((err, req, res, next) => {
-	if (err.type === "entity.parse.failed") return res.status(400).json({ error: "Malformed JSON" });
-	if (err.type === "entity.too.large") return res.status(413).json({ error: "Request is too large" });
-	console.error(err.name);
-	res.status(500).json({ error: "Internal server error" });
+	if (res.headersSent) return next(err);
+	if (err.type === "entity.parse.failed") return res.status(400).json({ error: "Malformed JSON", code: "INVALID_JSON" });
+	if (err.type === "entity.too.large") return res.status(413).json({ error: "Request is too large", code: "PAYLOAD_TOO_LARGE" });
+	console.error(JSON.stringify({
+		time: new Date().toISOString(),
+		level: "error",
+		event: "unhandled_error",
+		requestId: req.requestId ?? null,
+		error: err?.name ?? "Error"
+	}));
+	res.status(500).json({ error: "Internal server error", code: "INTERNAL_ERROR" });
 });
 
