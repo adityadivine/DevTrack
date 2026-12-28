@@ -1,5 +1,7 @@
 # DevTrack
 
+> **Blink 2.0 is work in progress.** Local keyword and optional semantic retrieval are available for testing. Generative RAG, a persistent vector index, the complete LangGraph workflow, and the planned AI features are still in development. Follow [BLINK_PLAN.md](BLINK_PLAN.md) for the remaining milestones and verification results.
+
 DevTrack brings coding practice, interview preparation, and job applications into one personal workspace. Open **Today** to see which problems need a review, which applications need a follow-up, and what to prepare for upcoming interviews.
 
 ## What you can do
@@ -11,7 +13,7 @@ DevTrack brings coding practice, interview preparation, and job applications int
 | **Applications** | Filter roles by stage and sort by follow-up date. Save job descriptions, add interview rounds, build checklists, and link practice problems. See stage changes, reminders, and interview updates in the application timeline. |
 | **Study sheets** | Group existing problems into personal study plans. Solving a problem updates every sheet that includes it. |
 | **Weekly report** | Review the last seven calendar days of recall ratings, see topics that need attention, and open the records behind upcoming deadlines. |
-| **Blink** | Get a rule-based prep plan from your saved notes, interview details, and reviews. Each recommendation links back to the records it used. Blink runs in the browser without a hosted model, API key, or paid service. |
+| **Blink** | Get a rule-based prep plan from your saved notes, interview details, and reviews. Optional local semantic search uses an on-device embedding model. Each recommendation links back to its source. |
 | **CSV import and export** | Upload or paste a CSV, map columns, and preview invalid or duplicate rows before importing. Retry failed rows or export the records that match your current filters. |
 
 Use **Ctrl+K** or **Cmd+K** to find saved notes and records or jump to a workspace view. DevTrack supports dark and light themes and respects your system’s reduced-motion setting.
@@ -26,6 +28,7 @@ In PowerShell, from the repository root:
 cd backend
 npm ci
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm run build:blink
 npm run dev
 ```
 
