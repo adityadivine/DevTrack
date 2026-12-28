@@ -285,11 +285,12 @@ async function exportWorkspace() {
 	try {
 		if (!data) throw new Error("Load the workspace before exporting.");
 		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey)) : Object.fromEntries(await Promise.all([
-			["practice", "/dsa"], ["applications", "/applications"], ["sheets", "/sheets"]
+			["practice", "/dsa"], ["applications", "/applications"], ["sheets", "/sheets"], ["account", "/api/account"]
 		].map(async ([kind, route]) => [kind, await devtrackRequest(route, { authenticated: true })])));
 		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
 		const records = Object.fromEntries(["practice", "applications", "sheets"].map(kind => [kind, snapshot[kind] ?? []]));
-		const payload = { format: "devtrack-workspace", version: 1, exportedAt: new Date().toISOString(), demo, records };
+		const payload = { format: "devtrack-workspace", version: 1, exportedAt: new Date().toISOString(), demo,
+			account: demo ? null : snapshot.account, records };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
 		const link = element("a");
 		link.href = url;

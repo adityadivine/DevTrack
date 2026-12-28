@@ -119,6 +119,8 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export workspace" }).click()]);
 		const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
 		assert.equal(exported.demo, false);
+		assert.equal(exported.account.email, identity.email);
+		assert.equal(Object.hasOwn(exported.account, "password"), false);
 		assert.deepEqual(exported.records.practice.map(item => item.problem), ["Queue traversal"]);
 		assert.equal(JSON.stringify(exported).includes(token), false);
 		await page.getByRole("button", { name: "Review a past interview" }).click();

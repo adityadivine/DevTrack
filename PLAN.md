@@ -390,3 +390,5 @@ The server now stops accepting connections and disconnects MongoDB on terminatio
 An initial MongoDB connection failure now initiates shutdown and exits with a nonzero status; a local test against an unavailable port passed. This does not yet cover every later database-disconnect or restart scenario. Structured logging, monitoring and deployed recovery checks remain open.
 
 The retrospective browser regression now checks page overflow at 320, 390, 768 and 1440 px; it passed locally. This automated dimension check does not replace visual review or a screen-reader audit.
+
+Workspace JSON exports now include the authenticated account's name, email, provider and timestamps from an allowlisted profile endpoint, without password hashes or tokens. Browser and API tests checked account isolation and passed in a full 18-test run with disposable MongoDB. Export is still not an atomic snapshot; re-import, account deletion and complete data lifecycle controls remain open.

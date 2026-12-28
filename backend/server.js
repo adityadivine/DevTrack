@@ -297,6 +297,14 @@ function authMiddleware(req, res, next) {
 	}
 }
 
+app.get("/api/account", authMiddleware, async (req, res, next) => {
+	try {
+		const user = await User.findById(req.user.userId).select("name email provider createdAt updatedAt").lean();
+		if (!user) return res.status(404).json({ error: "Account not found" });
+		res.json(user);
+	} catch (error) { next(error); }
+});
+
 // ===================== DSA ROUTES =====================
 
 function entryFilter(req) {

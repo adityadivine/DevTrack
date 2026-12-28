@@ -31,6 +31,11 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	assert.equal((await request("/api/ready")).status, "ready");
 	const [owner, stranger] = await Promise.all([account(), account()]);
 	await request("/dsa", { expected: 401 });
+	await request("/api/account", { expected: 401 });
+	const profile = await request("/api/account", { token: owner });
+	const otherProfile = await request("/api/account", { token: stranger });
+	assert.notEqual(profile.email, otherProfile.email);
+	assert.equal(Object.hasOwn(profile, "password"), false);
 
 	const problem = await request("/dsa", {
 		method: "POST", token: owner, expected: 201,
