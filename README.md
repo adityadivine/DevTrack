@@ -52,7 +52,7 @@ The demo starts with sample records and saves edits in the current browser. Sign
 
 Copy the settings from [backend/.env.example](backend/.env.example). Keep credentials in your local environment.
 
-Registration and sign-in have per-IP, per-process request limits. The default in-memory counters reset on restart and are not shared between instances; use an appropriately configured gateway for production-wide limits. Client IP identification behind a proxy depends on the verified proxy configuration; a wrong hop count can make addresses unreliable. See [Express proxy guidance](https://expressjs.com/en/security/proxies/) and [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit).
+Registration and sign-in have per-IP, per-process request limits; successful sign-ins do not count against the failed-attempt budget. The default in-memory counters reset on restart and are not shared between instances; use an appropriately configured gateway for production-wide limits. Client IP identification behind a proxy depends on the verified proxy configuration; a wrong hop count can make addresses unreliable. See [Express proxy guidance](https://expressjs.com/en/security/proxies/) and [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit).
 
 ## Test the project
 

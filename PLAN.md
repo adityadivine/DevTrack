@@ -424,3 +424,5 @@ The Express server now sends basic MIME-sniffing, framing, referrer and device-p
 A separate disposable-server integration test verified that password and Google sign-in share the configured in-process request budget and return 429 with a retry header after that budget is exhausted. This does not establish distributed or proxy-aware protection in production.
 
 Unknown accounts and accounts without a local password now perform a dummy bcrypt comparison before receiving the same invalid-credentials response as an incorrect password. A disposable-database test verified response equivalence and successful sign-in, and all 26 tests passed with a local browser. This reduces one timing discrepancy but does not establish constant-time authentication or eliminate account enumeration elsewhere.
+
+Successful sign-ins are now excluded from the failed-attempt budget; an isolated HTTP test verifies that successes do not consume the budget and repeated failures still receive 429. The process-local and proxy limitations above remain.

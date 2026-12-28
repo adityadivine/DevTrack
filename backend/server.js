@@ -195,7 +195,7 @@ app.get("/api/config", (req, res) => {
 // ===================== REGISTER =====================
 
 const registrationLimiter = createAuthLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
-const signInLimiter = createAuthLimiter();
+const signInLimiter = createAuthLimiter({ skipSuccessfulRequests: true });
 
 app.post("/register", registrationLimiter, async (req, res) => {
 	try {
