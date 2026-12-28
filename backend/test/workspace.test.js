@@ -154,6 +154,28 @@ test("interview links and sheets are owner scoped, and reviews and timeline pers
 	const sheet = await request("/sheets", { method: "POST", token: owner, expected: 201, body: { title: "Graphs", problemIds: [problem._id] } });
 	assert.deepEqual(await request("/sheets", { token: stranger }), []);
 	await request("/sheets/" + sheet._id, { method: "DELETE", token: stranger, expected: 404 });
+	const editedSheet = await request("/sheets/" + sheet._id, { method: "PUT", token: owner,
+		body: { title: "Graph practice", problemIds: [problem._id], recordVersion: sheet.__v } });
+	assert.equal(editedSheet.__v, sheet.__v + 1);
+	await request("/sheets/" + sheet._id, { method: "PUT", token: owner, expected: 409,
+		body: { title: "Stale sheet", problemIds: [problem._id], recordVersion: sheet.__v } });
+	const legacyEdit = await request("/sheets/" + sheet._id, { method: "PUT", token: owner,
+		body: { title: "Legacy client edit", problemIds: [problem._id] } });
+	assert.equal(legacyEdit.__v, editedSheet.__v + 1);
+	await request("/sheets/" + sheet._id, { method: "PUT", token: owner, expected: 409,
+		body: { title: "Stale after legacy edit", problemIds: [problem._id], recordVersion: editedSheet.__v } });
+	await request("/sheets/" + sheet._id, { method: "PUT", token: stranger, expected: 404,
+		body: { title: "Foreign edit", problemIds: [], recordVersion: editedSheet.__v } });
+	if (process.env.MONGODB_URI) {
+		const mongoose = require("mongoose");
+		const connection = await mongoose.createConnection(process.env.MONGODB_URI).asPromise();
+		try {
+			await connection.collection("sheets").updateOne({ _id: new mongoose.Types.ObjectId(sheet._id) }, { $unset: { __v: "" } });
+			const migrated = await request("/sheets/" + sheet._id, { method: "PUT", token: owner,
+				body: { title: "Legacy sheet", problemIds: [problem._id], recordVersion: 0 } });
+			assert.equal(migrated.__v, 1);
+		} finally { await connection.close(); }
+	}
 	const app = await request("/applications", {
 		method: "POST", token: owner, expected: 201, body: { company: "Example", role: "Engineer", status: "Applied" }
 	});

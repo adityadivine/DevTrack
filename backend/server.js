@@ -510,9 +510,18 @@ app.put("/sheets/:id", authMiddleware, async (req, res) => {
 	try {
 		const sheet = await Sheet.findOne(entryFilter(req));
 		if (!sheet) return res.status(404).json({ error: "Study sheet not found." });
-		sheet.set(copyFields(req.body, ["title"]));
-		sheet.problemIds = await ownedProblemIds(req.body.problemIds, req.user.userId);
-		res.json(await sheet.save());
+		const fields = copyFields(req.body, ["title"]);
+		const problemIds = await ownedProblemIds(req.body.problemIds, req.user.userId);
+		let versionFilter = {};
+		if (Object.hasOwn(req.body, "recordVersion")) {
+			const version = req.body.recordVersion;
+			if (!Number.isSafeInteger(version) || version < 0) return res.status(400).json({ error: "Invalid record version" });
+			versionFilter = version === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: version };
+		}
+		const updated = await Sheet.findOneAndUpdate({ _id: sheet._id, userId: req.user.userId, ...versionFilter },
+			{ $set: { ...fields, problemIds }, $inc: { __v: 1 } }, { new: true, runValidators: true });
+		if (!updated) return res.status(409).json({ error: "This study sheet changed. Reload and try again." });
+		return res.json(updated);
 	} catch (err) {
 		res.status(400).json({ error: err.message });
 	}

@@ -265,6 +265,7 @@ function workspaceSheets() {
 			submit.disabled = true;
 			try {
 				const body = { title: title.input.value.trim(), problemIds: picker.ids() };
+				if (sheet && !demo) body.recordVersion = Number.isSafeInteger(sheet.__v) ? sheet.__v : 0;
 				if (!body.title) throw new Error("Enter a sheet name.");
 				const saved = demo ? { ...body, _id: sheet?._id ?? crypto.randomUUID() }
 					: await devtrackRequest("/sheets" + (sheet ? "/" + sheet._id : ""), {
