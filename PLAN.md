@@ -422,3 +422,5 @@ A signed-in browser test also confirmed that a problem edit rejected because of 
 The Express server now sends basic MIME-sniffing, framing, referrer and device-permission headers. The full 24-test suite passed against disposable MongoDB and a browser, including header assertions. A complete Content Security Policy, Google sign-in compatibility in the deployed environment, and equivalent headers for separately hosted static files still need verification.
 
 A separate disposable-server integration test verified that password and Google sign-in share the configured in-process request budget and return 429 with a retry header after that budget is exhausted. This does not establish distributed or proxy-aware protection in production.
+
+Unknown accounts and accounts without a local password now perform a dummy bcrypt comparison before receiving the same invalid-credentials response as an incorrect password. A disposable-database test verified response equivalence and successful sign-in, and all 26 tests passed with a local browser. This reduces one timing discrepancy but does not establish constant-time authentication or eliminate account enumeration elsewhere.

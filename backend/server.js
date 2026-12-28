@@ -23,6 +23,8 @@ if (process.env.NODE_ENV === "production" &&
 	throw new Error("Configure a strong JWT_SECRET before starting in production");
 }
 const jwtSecret = process.env.JWT_SECRET || randomBytes(32);
+// A fixed, non-secret bcrypt hash keeps the password check present for unknown accounts.
+const dummyPasswordHash = "$2b$10$ltMvbNRcIkX5khPidHjwYO6fOhMcz2DpWslvOwhUNOmN5elZwvr8y";
 
 mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
 	.then(() => console.log("MongoDB connected"))
@@ -235,12 +237,9 @@ app.post("/login", signInLimiter, async (req, res) => {
 		if (!email || !password) return res.status(400).json({ error: "Missing fields" });
 
 		const user = await User.findOne({ email });
-		if (!user || user.provider === "google") {
-			return res.status(401).json({ error: "Invalid credentials" });
-		}
-
-		const isMatch = await bcrypt.compare(password, user.password || "");
-		if (!isMatch) return res.status(401).json({ error: "Invalid credentials" });
+		const usablePassword = user?.provider === "local" && Boolean(user.password);
+		const isMatch = await bcrypt.compare(password, usablePassword ? user.password : dummyPasswordHash);
+		if (!usablePassword || !isMatch) return res.status(401).json({ error: "Invalid credentials" });
 
 		const token = jwt.sign(
 			{ userId: user._id.toString() },

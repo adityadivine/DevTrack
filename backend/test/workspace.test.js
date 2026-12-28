@@ -25,6 +25,19 @@ async function account() {
 	return token;
 }
 
+test("incorrect passwords and unknown accounts receive the same login response", {
+	skip: origin ? false : "Set DEVTRACK_TEST_URL for an isolated MongoDB server"
+}, async () => {
+	const identity = credentials();
+	await request("/register", { method: "POST", body: { ...identity, name: "Test Developer" }, expected: 201 });
+	const unknown = await request("/login", { method: "POST", expected: 401,
+		body: { email: randomUUID() + "@example.test", password: "WrongPassword42!" } });
+	const wrong = await request("/login", { method: "POST", expected: 401,
+		body: { email: identity.email, password: "WrongPassword42!" } });
+	assert.deepEqual(unknown, wrong);
+	assert.ok((await request("/login", { method: "POST", body: identity })).token);
+});
+
 test("Mongo-backed practice and application lifecycle and owner isolation", {
 	skip: origin ? false : "Set DEVTRACK_TEST_URL for a server connected to a disposable MongoDB database"
 }, async () => {
