@@ -1,6 +1,21 @@
-const devtrackApiOrigin = ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5500"
-	? location.protocol + "//" + location.hostname + ":3000"
-	: location.origin;
+const devtrackConfiguredApiOrigin = (() => {
+	const configured = typeof window.DEVTRACK_API_ORIGIN === "string"
+		? window.DEVTRACK_API_ORIGIN.trim().replace(/\/+$/, "")
+		: "";
+	if (!configured) return "";
+	try {
+		const url = new URL(configured);
+		if (!["http:", "https:"].includes(url.protocol) || url.username || url.password
+			|| url.search || url.hash || url.origin !== configured) return "";
+		return url.origin;
+	} catch {
+		return "";
+	}
+})();
+const devtrackApiOrigin = devtrackConfiguredApiOrigin
+	|| (["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5500"
+		? location.protocol + "//" + location.hostname + ":3000"
+		: location.origin);
 const devtrackSameOrigin = devtrackApiOrigin === location.origin;
 
 function devtrackCookie(name) {

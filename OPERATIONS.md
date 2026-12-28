@@ -15,6 +15,7 @@ deployment gate. See [PLAN.md](PLAN.md) for the current release-gate status.
 | Backup/restore | JSONL + EJSON backup tool with count verification and guarded restore; automated test restores synthetic records into an empty database and verifies types and counts | Scheduled production backups, encryption at rest, off-host storage, retention policy and a timed restore drill |
 | Security headers | `nosniff`, `X-Frame-Options: DENY`, referrer policy and permissions policy on Express responses; secure cookies in production; CSRF checks for cookie writes | TLS/HSTS at the proxy, reviewed Content Security Policy, equivalent headers for static hosting and dependency scanning in hosted CI |
 | CI | Workflow runs install, checks, Blink build, audit and integration/browser tests with a MongoDB service container | A successful hosted run on the release commit; branch protection required checks |
+| GitHub Pages | Pages workflow builds Blink workers, writes optional API origin and deploys `frontend/` through GitHub Actions; a browser test serves the site from a `/DevTrack/` subpath and checks the demo plus worker loading | The first workflow run on `main`, repository variable configuration if a hosted API is used, and a published-site smoke check |
 | Concurrency/scale | Small local read benchmark and single-account latency samples | Representative staging load, distributed rate limits and database saturation monitoring |
 
 ## Required production configuration
@@ -128,9 +129,33 @@ file without clearing the target.
 Rollback for hosted deployments has not been rehearsed because no staging or production
 environment is configured in this repository.
 
+## GitHub Pages deployment
+
+The Pages workflow (`.github/workflows/pages.yml`) is the static-site release path.
+It runs on pushes to `main` and by manual dispatch, installs the backend build
+dependencies, bundles the Blink workers, writes `frontend/config.js`, and uploads only
+the `frontend/` directory as the Pages artifact. It requires the repository's Pages
+source to be set to **GitHub Actions** and does not require a paid service.
+
+- Leave the `PAGES_API_ORIGIN` repository variable unset for a demo-only site. All
+  requests stay on the Pages origin.
+- To connect account features, set `PAGES_API_ORIGIN` to a bare HTTP(S) origin. The
+  deployed frontend then sends API requests to that origin using bearer tokens and
+  `credentials: omit`. Add the Pages origin to the API's `CORS_ORIGINS`, keep
+  `JWT_SECRET` and mail configuration in the API environment, and use HTTPS for both
+  origins. Never place API keys or mail credentials in the Pages repository variable.
+- Update `APP_ORIGIN` and the Google OAuth authorized origins if the Pages site hosts
+  verification, recovery or Google sign-in pages.
+- After deployment, open the published homepage, follow **Try the demo**, run one
+  standard Blink query, and confirm there are no asset requests outside the
+  `/DevTrack/` project path (browsers may request `/favicon.ico` separately). This
+  local workflow and subpath behavior are covered by a browser test; a published run
+  still needs to be confirmed in GitHub.
+
 ## Remaining operational work
 
 - Hosted CI run, staging and production deployments with separate databases and secrets.
+- First GitHub Pages deployment on `main` and a smoke check of the published URL.
 - External uptime alerting, centralized logs/error tracking and an assigned alert owner.
 - Automated production backups, retention settings and a timed restore drill.
 - Reviewed Content Security Policy compatible with Google Identity Services and the local

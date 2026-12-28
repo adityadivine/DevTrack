@@ -38,6 +38,18 @@ npm run dev
 
 The demo starts with sample records and saves edits in the current browser. Signed-in records are stored separately in MongoDB. Express serves the frontend and API together, so the default setup needs only one local server.
 
+### GitHub Pages static demo
+
+`.github/workflows/pages.yml` builds the Blink worker bundles and deploys the files in `frontend/` as a GitHub Pages site when changes reach `main` (or from a manual workflow run). The workflow uses the GitHub Actions Pages source and only needs the standard `pages: write` and `id-token: write` permissions.
+
+Without extra configuration, the Pages site serves the homepage and full browser-local demo, including standard and opt-in local Blink search. Account pages need a separately hosted DevTrack API:
+
+- Set the repository variable `PAGES_API_ORIGIN` to the bare HTTP(S) API origin, such as `https://api.example.com` (no path, query or credentials). The workflow writes this value to `frontend/config.js` at deploy time; leave the variable unset to keep same-origin requests.
+- Add the Pages origin (for example `https://<user>.github.io`) to the backend `CORS_ORIGINS` allowlist. The Pages frontend uses the bearer-token flow across origins because it cannot read the API's session cookies.
+- Set `APP_ORIGIN` to the Pages origin if verification and recovery emails should open the Pages pages, and add the Pages origin to the Google OAuth client if Google sign-in is enabled.
+
+The Pages deployment is static only; it does not host Express, MongoDB or email delivery. The deployment workflow runs automatically once it is present on the default branch.
+
 ### Environment variables
 
 | Variable | Purpose |
