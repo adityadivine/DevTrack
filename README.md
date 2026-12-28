@@ -89,4 +89,4 @@ Semantic search currently processes up to 150 field chunks per query. It combine
 npm --prefix backend run build:blink
 ```
 
-Blink's answers are assembled using retrieval, deterministic calculations and rules. The separate **experimental local AI excerpts** option downloads the Qwen2.5 0.5B model and requires WebGPU. It accepts only exact excerpts from retrieved sources and otherwise falls back to the rule-based result. A full browser generation test timed out, so its reliability is still unverified. See [BLINK_PLAN.md](BLINK_PLAN.md) for remaining work and measured results.
+Blink's answers are assembled using retrieval, deterministic calculations and rules. The separate **experimental local AI excerpts** option downloads the Qwen2.5 0.5B model and requires WebGPU. It accepts only exact excerpts from retrieved sources and otherwise falls back to the rule-based result. One browser smoke test returned two validated, cited excerpts. Broader reliability and grounding evaluation remain in progress. See [BLINK_PLAN.md](BLINK_PLAN.md) for remaining work and measured results.

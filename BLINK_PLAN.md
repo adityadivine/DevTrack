@@ -93,3 +93,37 @@ Unit tests passed for numeric answers and citation rejection. The browser passed
 ### Privacy verification follow-up
 
 A browser test initialized vector storage for two synthetic sign-in scopes, verified the second scope could not read the first scope's vector, and confirmed the first scope was blocked after the switch. Standard-mode unmatched queries continued to return an honest no-results state. Generation now reports when no matching sources are available. The prior UI generation timeout did not establish whether the model or the test fixture caused the wait, so generation remains experimental and its real end-to-end citation test is still pending.
+
+### Source controls and ranking follow-up
+
+Blink now offers category controls for practice and reviews, applications and interviews, and study sheets. Changing categories clears displayed results and cancels an active request. If vector caching is enabled, it clears the derived cache before another query. Excluding practice from a problem-count question shows a prompt to include the category rather than reporting a misleading zero. Retrieval ranking includes BM25 or hybrid fusion score alongside urgency and interview relevance. Browser checks covered source exclusion, the zero-count safeguard and 390 px layout.
+
+### Current workflow additions
+
+The Blink view now includes source-category selection, a dated daily briefing, a time-budgeted study-plan preview with an explicit create-sheet action, a keyword-based mistake finder with links to notes, and an editable follow-up draft. Mistake categories are heuristic matches and should be reviewed against their sources. Follow-up drafts are copied only when requested.
+
+Browser checks passed for category exclusion, avoiding misleading counts, the mistake finder, follow-up draft and mobile layout. The local generation initialization test is being investigated separately.
+
+### Additional workflows
+
+Added a note-backed flashcard view, a keyword-based mistake finder, and an editable follow-up draft. Each is linked to the user's own record and no message is sent automatically. The planner can now filter by difficulty and study sheet and prioritize linked interview problems and recently difficult recalls. Browser checks passed for the planner filters, saved-note flashcard reveal, mistake finder and follow-up draft at mobile width.
+
+### Additional evidence-backed tools
+
+Added a one-question practice interview that waits for the user's explanation and then shows their saved note without grading. Added job-description term matching with source links and an explicit missing-evidence explanation. Browser smoke checks passed for response gating and job-description evidence links. Local generation reached ready state but failed its first UI generation attempt, so the output format has been simplified for another guarded test. A passing end-to-end local RAG test and representative retrieval evaluation remain open.
+
+### Retrieval evaluation
+
+A preliminary local Node evaluation used ten synthetic paraphrase pairs and the pinned MiniLM model. Lexical Recall@5 was 2/10 and semantic Recall@5 was 9/10. The warm model load measured 679 ms and the complete 20-text batch 714 ms in one run on Node 22.15.0. This small fixture is diagnostic only. Hybrid ranking, 50 diverse paraphrase cases, cold-load timing, browser memory and hardware measurements remain unverified.
+
+### Local generation and conversation verification
+
+A fresh sample workspace was searched for “queue” after enabling the locally running Qwen model. The model produced two exact excerpts, and the UI validated and linked both to their current source records. This is one successful browser smoke test, not a broad grounding or prompt-injection evaluation. The simpler response format remains behind strict excerpt validation and falls back when validation fails.
+
+Blink now keeps up to ten previous questions and their displayed answers in memory for the active view. New conversation clears that history, and a short follow-up can include the preceding question as retrieval context. It is not persisted. A browser check covered two questions and clearing history.
+
+The reproducible 50-pair paraphrase fixture is in backend/test/fixtures/blink-paraphrases.json. Using the real MiniLM model, BM25 Recall@5 was 14/50, semantic Recall@5 was 43/50, and the current 0.35-cutoff hybrid was 30/50. A 0.20-cutoff experiment improved the hybrid to 40/50 but has not been checked for unrelated results, so the existing cutoff is unchanged. Both configurations fall short of the 90% target. Run backend/blink/evaluate.js with BLINK_MODEL_CACHE pointing to a local model cache. Set BLINK_ALLOW_MODEL_DOWNLOAD=1 only with permission to fetch missing assets.
+
+The evaluation scores the retrieval stage only. The interface applies additional due-date and interview relevance rules, so these figures are not end-to-end recommendation accuracy.
+
+A follow-up check added ten unrelated questions to the synthetic evaluation. None exceeded the tested cosine thresholds from 0.20 to 0.40 in that small set. A rerun at the current 0.35 cutoff returned 29/50 hybrid matches, compared with 30/50 in the first run. These small tests do not establish an acceptable false-positive rate. The 90% recall gate remains open.

@@ -112,6 +112,30 @@ function renderEntryDetails(kind, item) {
 		});
 		activeRecall = rating.input;
 		root.append(rating.label, hint);
+		const related = element("div", "related-problems");
+		root.append(toolButton("Find related problems", () => {
+			const query = [...(item.tags ?? []), item.notes ?? ""].join(" ").trim() || item.problem;
+			const evidence = BlinkRetrieval.search(query, BlinkRetrieval.documents({ practice: data.practice }), 60)
+				.filter(hit => hit.id !== entryId(item));
+			const seen = new Set();
+			const hits = evidence.filter(hit => {
+				if (seen.has(hit.id)) return false;
+				seen.add(hit.id);
+				return true;
+			}).slice(0, 4);
+			related.replaceChildren(element("h3", "", "Related saved problems"));
+			if (!hits.length) related.append(element("p", "tool-muted", "No related problems found in your notes and tags."));
+			for (const hit of hits) {
+				const target = data.practice.find(problem => entryId(problem) === hit.id);
+				if (!target) continue;
+				const row = element("p", "tool-muted");
+				row.append(document.createTextNode("Matching terms: " + hit.matched.join(", ") + " · "));
+				const link = sourceLink("practice", target);
+				link.addEventListener("click", () => { editor.close(); });
+				row.append(link);
+				related.append(row);
+			}
+		}), related);
 		if (item.reviews?.length) {
 			const history = element("details", "entry-history");
 			const list = element("ul", "event-list");
@@ -365,7 +389,7 @@ function workspaceReport() {
 	return root;
 }
 
-function assistantResults(query, selectedRound, retrieved) {
+function assistantResults(query, selectedRound, retrieved, workspace = data) {
 	const panel = toolPanel("Suggested preparation");
 	const tokens = text => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
 		.map(word => word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word))];
@@ -373,7 +397,7 @@ function assistantResults(query, selectedRound, retrieved) {
 	const stop = new Set(["what", "should", "study", "before", "interview", "with", "for", "the", "next", "help", "prepare",
 		"and", "or", "from", "this", "that", "your", "how", "can", "about", "into", "role"]);
 	const wanted = terms.filter(term => !stop.has(term));
-	const hits = retrieved ?? BlinkRetrieval.search(query, BlinkRetrieval.documents(data), 40);
+	const hits = retrieved ?? BlinkRetrieval.search(query, BlinkRetrieval.documents(workspace), 40);
 	const evidence = new Map();
 	for (const hit of hits) {
 		const key = hit.type + ":" + hit.id;
@@ -385,7 +409,7 @@ function assistantResults(query, selectedRound, retrieved) {
 	const linked = new Set(round?.problemIds ?? []);
 	const weakness = new Map(weakProblems().map(entry => [entryId(entry.item), entry.count]));
 	const today = calendarKey(offsetDate());
-	const ranked = data.practice.map(item => {
+	const ranked = workspace.practice.map(item => {
 		const words = new Set(tokens([item.problem, item.notes, ...(item.tags ?? [])].join(" ")));
 		const hit = evidence.get("practice:" + entryId(item));
 		const matches = hit?.matched ?? [];
@@ -393,7 +417,8 @@ function assistantResults(query, selectedRound, retrieved) {
 		const due = Boolean(item.reviewOn && item.reviewOn <= today);
 		const weak = weakness.get(entryId(item)) ?? 0;
 		const attached = linked.has(entryId(item));
-		const score = matches.length * 5 + overlap.length * 2 + Number(attached) * 8 + Number(due) * 3 + Math.min(weak, 4);
+		const retrievalScore = hit?.fusion ? hit.fusion * 300 : Math.min(hit?.score ?? 0, 10);
+		const score = matches.length * 5 + retrievalScore + overlap.length * 2 + Number(attached) * 8 + Number(due) * 3 + Math.min(weak, 4);
 		return { item, score, matches, overlap, due, weak, attached, hit };
 	}).filter(result => wanted.length ? result.matches.length > 0 : result.score > 0)
 		.sort((a, b) => b.score - a.score).slice(0, 5);
@@ -428,10 +453,17 @@ function assistantResults(query, selectedRound, retrieved) {
 		if (interview && (attached || overlap.length)) sources.push(sourceLink("applications", interview));
 		add("Practise " + item.problem, details.join(" · "), sources);
 	}
-	const noteMatches = wanted.length ? data.applications.filter(item => evidence.has("applications:" + entryId(item))).slice(0, 3) : [];
+	const noteMatches = wanted.length ? workspace.applications.filter(item => evidence.has("applications:" + entryId(item))).slice(0, 3) : [];
 	for (const item of noteMatches) {
 		if (item !== interview) add("Read " + item.company + " application notes",
 			"Your saved application contains terms from your search.", [sourceLink("applications", item)]);
+	}
+	for (const sheet of workspace.sheets ?? []) {
+		const hit = evidence.get("sheets:" + String(sheet._id));
+		if (!hit) continue;
+		const link = element("a", "text-link", sheet.title);
+		link.href = "#sheets";
+		add("Open study sheet " + sheet.title, "Matched your saved sheet or its problem titles.", [link]);
 	}
 	panel.append(steps.children.length ? steps : element("p", "tool-muted",
 		"No matching records. Try a topic from your notes or select a round with linked practice problems."));
@@ -459,10 +491,24 @@ let closeBlinkModels = () => {};
 function workspaceAssistant() {
 	closeBlinkModels();
 	const result = element("div", "assistant-results");
+	const conversation = element("section", "conversation-history");
+	conversation.setAttribute("aria-label", "Previous questions");
+	let lastQuestion = "";
 	const panel = toolPanel("What are you preparing for?");
 	const form = element("form", "tool-form");
 	const query = control("Question or topic", "input", { placeholder: "What should I study before Friday’s interview?", maxLength: 300 });
 	const select = control("Interview round", "select");
+	const categories = element("fieldset", "blink-categories");
+	categories.append(element("legend", "", "Sources to search"));
+	for (const [key, label] of [["practice", "Practice and reviews"], ["applications", "Applications and interviews"], ["sheets", "Study sheets"]]) {
+		const checkbox = element("input");
+		checkbox.type = "checkbox";
+		checkbox.checked = true;
+		checkbox.value = key;
+		const field = element("label", "semantic-toggle");
+		field.append(checkbox, element("span", "", label));
+		categories.append(field);
+	}
 	const semantic = element("input");
 	semantic.type = "checkbox";
 	const semanticLabel = element("label", "semantic-toggle");
@@ -567,6 +613,35 @@ function workspaceAssistant() {
 	const generationLabel = element("label", "semantic-toggle");
 	generationLabel.append(generation, element("span", "", "Enable local AI excerpts (experimental)"));
 	const generationStatus = statusText("Downloads the Apache-2.0 Qwen2.5 0.5B model (about 290 MB plus runtime files). Requires WebGPU and roughly 945 MB of graphics memory. Selected text stays on this device.");
+	const removeModels = toolButton("Remove cached model files", async () => {
+		if (!stop.hidden) stop.click();
+		embeddingWorker?.terminate();
+		embeddingWorker = null;
+		generationWorker?.terminate();
+		generationWorker = null;
+		semantic.checked = false;
+		generation.checked = false;
+		try {
+			if (!window.caches) throw new Error("Browser cache controls are unavailable.");
+			let removed = 0;
+			for (const name of await caches.keys()) {
+				const modelCache = await caches.open(name);
+				for (const request of await modelCache.keys()) {
+					const url = request.url.toLowerCase();
+					if (url.includes("xenova/all-minilm-l6-v2") || url.includes("qwen2.5-0.5b-instruct-q4f16_1-mlc")
+						|| url.includes("qwen2-0.5b-instruct-q4f16_1_cs1k-webgpu.wasm")) {
+						if (await modelCache.delete(request)) removed++;
+					}
+				}
+			}
+			await BlinkVectorStore.clear();
+			cache.checked = false;
+			semanticStatus.textContent = removed + " cached model files removed. Runtime files may remain in the browser cache.";
+			generationStatus.textContent = "Local AI is off.";
+		} catch {
+			semanticStatus.textContent = "Could not clear model files. Use your browser's site data settings.";
+		}
+	});
 	const sendGeneration = (command, messages) => new Promise((resolve, reject) => {
 		const id = ++generationId;
 		const worker = generationWorker;
@@ -642,8 +717,39 @@ function workspaceAssistant() {
 		stop.hidden = true;
 	});
 	stop.hidden = true;
-	form.append(query.label, select.label, semanticLabel, semanticStatus, cacheLabel, cacheStatus, clearCache,
-		generationLabel, generationStatus, submit, stop);
+	categories.addEventListener("change", async () => {
+		if (!stop.hidden) stop.click();
+		result.replaceChildren();
+		conversation.replaceChildren();
+		lastQuestion = "";
+		if (cache.checked) {
+			submit.disabled = true;
+			try {
+				await BlinkVectorStore.clear();
+				cacheStatus.textContent = "Cached vectors cleared after changing sources.";
+			} catch (error) {
+				cache.checked = false;
+				cacheStatus.textContent = error.message;
+			} finally {
+				submit.disabled = false;
+			}
+		}
+	});
+	const copyAnswer = toolButton("Copy current answer", async () => {
+		if (!result.innerText.trim()) return;
+		try { await navigator.clipboard.writeText(result.innerText.trim()); announce("Answer copied."); }
+		catch { announce("Could not copy the answer."); }
+	});
+	const newConversation = toolButton("New conversation", () => {
+		if (!stop.hidden) stop.click();
+		conversation.replaceChildren();
+		result.replaceChildren();
+		lastQuestion = "";
+		query.input.value = "";
+		query.input.focus();
+	});
+	form.append(query.label, select.label, categories, semanticLabel, semanticStatus, cacheLabel, cacheStatus, clearCache,
+		generationLabel, generationStatus, removeModels, submit, stop, copyAnswer, newConversation);
 	form.addEventListener("submit", async event => {
 		event.preventDefault();
 		if (!demo && localStorage.getItem("token") !== workspaceToken) {
@@ -652,8 +758,17 @@ function workspaceAssistant() {
 			location.replace("login.html");
 			return;
 		}
+		const previousQuestion = lastQuestion;
 		const version = ++requestVersion;
 		graphWorker?.terminate();
+		if (result.children.length && lastQuestion) {
+			const entry = element("details", "conversation-entry");
+			entry.append(element("summary", "", lastQuestion));
+			while (result.firstChild) entry.append(result.firstChild);
+			conversation.prepend(entry);
+			while (conversation.children.length > 10) conversation.lastChild.remove();
+		}
+		lastQuestion = query.input.value.trim();
 		submit.disabled = true;
 		semantic.disabled = true;
 		generation.disabled = true;
@@ -667,10 +782,26 @@ function workspaceAssistant() {
 		const matchingName = rounds.find(({ item, round }) => [item.company, round.title].some(value =>
 			value && text.includes(value.toLowerCase())));
 		const asksAboutInterview = /\b(interview|round|screen)\b/.test(text);
-		const target = select.input.value !== "" ? rounds[Number(select.input.value)]
+		const selectedCategories = new Set([...categories.querySelectorAll("input:checked")].map(input => input.value));
+		if (!selectedCategories.size) {
+			result.replaceChildren(element("p", "form-error", "Select at least one source category."));
+			submit.disabled = false; semantic.disabled = false; generation.disabled = false; cache.disabled = false; clearCache.disabled = false; stop.hidden = true;
+			return;
+		}
+		if (/\b(how many|count|number of)\b/i.test(text) && /\b(problem|problems|solved)\b/i.test(text)
+			&& !selectedCategories.has("practice")) {
+			result.replaceChildren(element("p", "tool-muted", "Include practice and reviews to count problems."));
+			submit.disabled = false; semantic.disabled = false; generation.disabled = false; cache.disabled = false; clearCache.disabled = false; stop.hidden = true;
+			return;
+		}
+		const target = !selectedCategories.has("applications") ? undefined : select.input.value !== "" ? rounds[Number(select.input.value)]
 			: matchingName || matchingDay || (asksAboutInterview ? rounds[0] : undefined);
-		const question = query.input.value;
+		const enteredQuestion = query.input.value.trim();
+		const question = previousQuestion && /^(and\b|what about\b|how about\b|those\b|them\b)/i.test(enteredQuestion)
+			? previousQuestion + " " + enteredQuestion : enteredQuestion;
 		const snapshot = data;
+		const scoped = Object.fromEntries(["practice", "applications", "sheets"].map(kind =>
+			[kind, selectedCategories.has(kind) ? snapshot[kind] ?? [] : []]));
 		let generating = false;
 		try {
 			const worker = new Worker("blink/graph-worker.js");
@@ -684,12 +815,12 @@ function workspaceAssistant() {
 					else resolve(message.data);
 				};
 				worker.onerror = () => { clearTimeout(timeout); reject(new Error("Search unavailable")); };
-				worker.postMessage({ id: version, query: question, documents: BlinkRetrieval.documents(snapshot),
-					workspace: { practice: snapshot.practice, applications: snapshot.applications }, today: calendarKey(offsetDate()) });
+				worker.postMessage({ id: version, query: question, documents: BlinkRetrieval.documents(scoped),
+					workspace: { practice: scoped.practice, applications: scoped.applications }, today: calendarKey(offsetDate()) });
 			});
 			let hits = resultData.hits;
 			if (semantic.checked && embeddingWorker && question.trim()) {
-				const docs = BlinkRetrieval.documents(snapshot).slice(0, 150);
+				const docs = BlinkRetrieval.documents(scoped).slice(0, 150);
 				const vectors = Array(docs.length).fill(null);
 				const queryVector = (await embeddingRequest("embed", [question])).vectors[0];
 				let scope, hashes;
@@ -727,13 +858,17 @@ function workspaceAssistant() {
 			}
 			if (version === requestVersion && data === snapshot && (demo || localStorage.getItem("token") === workspaceToken) && result.isConnected) {
 				const fact = resultData.facts;
-				const output = fact ? structuredAnswer(fact, snapshot) : assistantResults(question, target, hits);
+				const excludedCount = fact && /\b(problem|problems|solved)\b/i.test(question) && !selectedCategories.has("practice");
+				const excludedApplications = fact && /\b(application|applications|interview|round|follow.?up)\b/i.test(question) && !selectedCategories.has("applications");
+				const output = excludedCount || excludedApplications
+					? element("p", "tool-muted", "Include the relevant source category to answer this question.")
+					: fact ? structuredAnswer(fact, scoped) : assistantResults(question, target, hits, scoped);
 				result.replaceChildren(output);
 				animateWorkspace(result);
 			}
 			if (!resultData.facts && generation.checked && generationWorker && hits.length) {
 				const sources = hits.filter(hit => ["practice", "applications"].includes(hit.type)
-					&& snapshot[hit.type].some(item => entryId(item) === hit.id)).slice(0, 5)
+					&& scoped[hit.type].some(item => entryId(item) === hit.id)).slice(0, 5)
 					.map(hit => ({ ...hit, content: hit.content.slice(0, 500) }));
 				if (sources.length) {
 					generating = true;
@@ -774,9 +909,9 @@ function workspaceAssistant() {
 					embeddingWorker = null;
 					semanticStatus.textContent = "Local semantic search failed. Showing standard search results.";
 				}
-				result.replaceChildren(BlinkFacts.answer(question, snapshot, calendarKey(offsetDate()))
-					? structuredAnswer(BlinkFacts.answer(question, snapshot, calendarKey(offsetDate())), snapshot)
-					: assistantResults(question, target));
+				result.replaceChildren(BlinkFacts.answer(question, scoped, calendarKey(offsetDate()))
+					? structuredAnswer(BlinkFacts.answer(question, scoped, calendarKey(offsetDate())), scoped)
+					: assistantResults(question, target, undefined, scoped));
 			}
 		} finally {
 			if (version === requestVersion) {
@@ -795,16 +930,49 @@ function workspaceAssistant() {
 	for (const value of [1, 3, 7, 14, 30]) days.input.append(new Option(value + (value === 1 ? " day" : " days"), String(value)));
 	days.input.value = "7";
 	const topic = control("Topic filter (optional)", "input", { maxLength: 80, placeholder: "e.g. graphs" });
-	shortcuts.append(minutes.label, days.label, topic.label,
+	const sheetChoice = control("Study sheet", "select");
+	sheetChoice.input.append(new Option("All practice problems", ""), ...(data.sheets ?? []).map(sheet => new Option(sheet.title, String(sheet._id))));
+	const difficultyChoice = control("Difficulty", "select");
+	difficultyChoice.input.append(new Option("All difficulties", ""), ...difficulties.map(level => new Option(level, level)));
+	const targetChoice = control("Target interview", "select");
+	targetChoice.input.append(new Option("Any interview", ""), ...rounds.map(({ item, round }, index) =>
+		new Option(item.company + " · " + round.title + " · " + shortDate(round.date), String(index))));
+	shortcuts.append(minutes.label, days.label, topic.label, sheetChoice.label, difficultyChoice.label, targetChoice.label,
 		toolButton("Show daily briefing", () => {
 			result.replaceChildren(blinkBriefing(Number(minutes.input.value)));
 			animateWorkspace(result);
 		}),
 		toolButton("Preview study plan", () => {
-			result.replaceChildren(blinkPlanner(Number(days.input.value), Number(minutes.input.value), topic.input.value));
+			result.replaceChildren(blinkPlanner(Number(days.input.value), Number(minutes.input.value), topic.input.value, {
+				sheetId: sheetChoice.input.value,
+				difficulty: difficultyChoice.input.value,
+				target: targetChoice.input.value === "" ? undefined : rounds[Number(targetChoice.input.value)]
+			}));
+			animateWorkspace(result);
+		}),
+		toolButton("Find recurring mistakes", () => {
+			result.replaceChildren(blinkMistakes());
+			animateWorkspace(result);
+		}),
+		toolButton("Review note flashcards", () => {
+			result.replaceChildren(blinkFlashcards());
+			animateWorkspace(result);
+		}),
+		toolButton("Start practice interview", () => {
+			result.replaceChildren(blinkMockInterview());
+			animateWorkspace(result);
+		}),
+		toolButton("Analyze job description", () => {
+			const chosen = select.input.value !== "" ? rounds[Number(select.input.value)] : rounds[0];
+			result.replaceChildren(blinkJobDescription(chosen?.item));
+			animateWorkspace(result);
+		}),
+		toolButton("Draft a follow-up", () => {
+			const chosen = select.input.value !== "" ? rounds[Number(select.input.value)] : rounds[0];
+			result.replaceChildren(blinkFollowUp(chosen?.item));
 			animateWorkspace(result);
 		}));
-	return [panel, shortcuts, result];
+	return [panel, shortcuts, result, conversation];
 }
 
 function parseCsv(text) {
@@ -1065,14 +1233,22 @@ function blinkBriefing(minutes) {
 	return panel;
 }
 
-function blinkPlanner(days, minutes, topic) {
+function blinkPlanner(days, minutes, topic, options = {}) {
 	const panel = toolPanel("Study plan preview");
 	const match = topic.trim().toLowerCase();
 	const today = calendarKey(offsetDate());
-	const entries = data.practice.filter(item => !match || [item.problem, item.platform, ...(item.tags ?? []), item.notes].join(" ").toLowerCase().includes(match));
+	const sheet = options.sheetId && (data.sheets ?? []).find(item => String(item._id) === options.sheetId);
+	const allowed = sheet && new Set(sheet.problemIds);
+	const linked = new Set(options.target?.round.problemIds ?? []);
+	const weak = new Set(weakProblems().map(entry => entryId(entry.item)));
+	const entries = data.practice.filter(item => (!allowed || allowed.has(entryId(item)))
+		&& (!options.difficulty || item.difficulty === options.difficulty)
+		&& (!match || [item.problem, item.platform, ...(item.tags ?? []), item.notes].join(" ").toLowerCase().includes(match)));
 	const ranked = [...entries].sort((a, b) => {
 		const due = item => item.reviewOn && item.reviewOn <= today ? 0 : 1;
-		return due(a) - due(b) || (a.reviewOn || "9999").localeCompare(b.reviewOn || "9999");
+		return due(a) - due(b) || Number(linked.has(entryId(b))) - Number(linked.has(entryId(a)))
+			|| Number(weak.has(entryId(b))) - Number(weak.has(entryId(a)))
+			|| (a.reviewOn || "9999").localeCompare(b.reviewOn || "9999");
 	});
 	const perDay = Math.floor(minutes / 20);
 	const selected = ranked.slice(0, days * perDay);
@@ -1112,5 +1288,165 @@ function blinkPlanner(days, minutes, topic) {
 		}
 	});
 	panel.append(form);
+	return panel;
+}
+
+function blinkMistakes() {
+	const panel = toolPanel("Mistakes in your notes");
+	const patterns = [
+		["Boundary and off-by-one", /\b(off.by.one|boundary|boundaries|indexing error)\b/i],
+		["Missing base case", /\b(base case|termination condition)\b/i],
+		["Initialization", /\b(initialization|initialisation|initialize|initialise)\b/i],
+		["Overflow", /\b(overflow|integer limit)\b/i],
+		["Complexity", /\b(complexity|time limit|space usage)\b/i],
+		["Loop conditions", /\b(loop condition|infinite loop)\b/i]
+	];
+	let found = 0;
+	for (const [label, pattern] of patterns) {
+		const records = data.practice.filter(item => item.notes && pattern.test(item.notes));
+		if (!records.length) continue;
+		found += records.length;
+		panel.append(element("h3", "", label), reportRows(records, "practice",
+			item => item.notes.slice(0, 160) + (item.notes.length > 160 ? "…" : ""), ""));
+	}
+	if (!found) panel.append(element("p", "tool-muted", "No matching observations were found in your saved notes."));
+	else panel.append(element("p", "tool-muted", "These are keyword matches in notes. Review the source before treating them as mistakes."));
+	return panel;
+}
+
+function blinkFollowUp(application) {
+	const panel = toolPanel("Follow-up draft");
+	if (!application) {
+		panel.append(element("p", "tool-muted", "Select a scheduled interview round to use its application details."));
+		return panel;
+	}
+	const field = control("Edit the draft before copying", "textarea", {
+		value: "Hello,\n\nI’m following up on my application for the " + application.role + " role at " + application.company
+			+ ". I’d appreciate any updates you can share about the next steps.\n\nThank you,",
+		rows: 7, maxLength: 4000
+	});
+	const status = statusText();
+	const copy = toolButton("Copy draft", async () => {
+		try {
+			await navigator.clipboard.writeText(field.input.value);
+			status.textContent = "Draft copied.";
+		} catch {
+			field.input.focus();
+			field.input.select();
+			status.textContent = "Select and copy the draft using your keyboard.";
+		}
+	});
+	panel.append(element("p", "tool-muted", "Review the wording and add the recipient before sending."),
+		sourceLink("applications", application), field.label, copy, status);
+	return panel;
+}
+
+function blinkFlashcards() {
+	const panel = toolPanel("Note flashcards");
+	const problems = data.practice.filter(item => item.notes?.trim());
+	if (!problems.length) {
+		panel.append(element("p", "tool-muted", "Add a note to a practice problem to start a flashcard session."));
+		return panel;
+	}
+	let index = 0;
+	const card = element("div", "flashcard");
+	const controls = element("div", "date-action-buttons");
+	const show = () => {
+		const item = problems[index];
+		const answer = element("p", "flashcard-answer", item.notes);
+		answer.hidden = true;
+		const reveal = toolButton("Reveal saved note", () => {
+			answer.hidden = false;
+			reveal.hidden = true;
+		});
+		card.replaceChildren(element("p", "tool-muted", "Card " + (index + 1) + " of " + problems.length),
+			element("h3", "", "What did you write about " + item.problem + "?"), reveal, answer,
+			sourceLink("practice", item, "Open " + item.problem));
+	};
+	const previous = toolButton("Previous", () => {
+		index = (index + problems.length - 1) % problems.length;
+		show();
+	});
+	const next = toolButton("Next", () => {
+		index = (index + 1) % problems.length;
+		show();
+	});
+	controls.append(previous, next);
+	panel.append(element("p", "tool-muted", "Recall your note before revealing it. Your review schedule will not change."),
+		card, controls);
+	show();
+	return panel;
+}
+
+function blinkMockInterview() {
+	const panel = toolPanel("Practice interview");
+	const problems = data.practice.filter(item => item.notes?.trim());
+	if (!problems.length) {
+		panel.append(element("p", "tool-muted", "Add notes to a practice problem to start an interview question."));
+		return panel;
+	}
+	const choice = control("Practice problem", "select");
+	choice.input.append(...problems.map(item => new Option(item.problem, entryId(item))));
+	const question = element("p", "");
+	const response = control("Your explanation", "textarea", { rows: 5, maxLength: 4000 });
+	const feedback = element("div", "mock-feedback");
+	const updateQuestion = () => {
+		const item = problems.find(problem => entryId(problem) === choice.input.value);
+		question.textContent = "Explain your approach to " + item.problem + ", including its trade-offs.";
+		response.input.value = "";
+		feedback.replaceChildren();
+	};
+	const check = toolButton("Compare with saved note", () => {
+		if (!response.input.value.trim()) {
+			feedback.replaceChildren(element("p", "form-error", "Write your explanation first."));
+			response.input.focus();
+			return;
+		}
+		const item = problems.find(problem => entryId(problem) === choice.input.value);
+		const note = element("p", "flashcard-answer", item.notes);
+		feedback.replaceChildren(element("h3", "", "Your saved note"), note,
+			element("p", "tool-muted", "Compare your explanation with the note. Blink has not graded your answer."),
+			sourceLink("practice", item));
+	});
+	const hint = toolButton("Show a hint", () => {
+		feedback.replaceChildren(element("p", "tool-muted", "Describe the data structure, the steps, and the time and space costs."));
+	});
+	choice.input.addEventListener("change", updateQuestion);
+	panel.append(element("p", "tool-muted", "Practise one question at a time using your saved notes."),
+		choice.label, question, response.label, hint, check, feedback);
+	updateQuestion();
+	return panel;
+}
+
+function blinkJobDescription(application) {
+	const panel = toolPanel("Job description evidence");
+	if (!application?.description?.trim()) {
+		panel.append(element("p", "tool-muted", "Select a scheduled interview with a saved job description to compare."));
+		return panel;
+	}
+	const topics = [
+		"JavaScript", "TypeScript", "Python", "Java", "React", "Node.js", "SQL", "PostgreSQL",
+		"MongoDB", "Redis", "Docker", "Kubernetes", "AWS", "Linux", "system design", "graphs",
+		"dynamic programming", "data structures", "algorithms", "testing"
+	];
+	const includes = (text, topic) => {
+		const escaped = topic.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		return new RegExp("(^|[^\\p{L}\\p{N}])" + escaped + "(?=$|[^\\p{L}\\p{N}])", "iu").test(text);
+	};
+	const found = topics.filter(topic => includes(application.description, topic));
+	panel.append(element("p", "tool-muted", "Evidence means a saved record mentions the same term. Missing evidence does not imply a missing skill."),
+		sourceLink("applications", application));
+	if (!found.length) {
+		panel.append(element("p", "tool-muted", "No supported terms were found in this job description."));
+		return panel;
+	}
+	for (const topic of found) {
+		const related = data.practice.filter(item => includes([item.problem, item.platform, item.notes, ...(item.tags ?? [])].join(" "), topic));
+		const group = element("section", "job-evidence");
+		group.append(element("h3", "", topic),
+			element("p", "tool-muted", related.length ? "Evidence found in practice records" : "No evidence in saved practice records"));
+		if (related.length) group.append(reportRows(related, "practice", item => item.platform, ""));
+		panel.append(group);
+	}
 	return panel;
 }

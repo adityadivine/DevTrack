@@ -10,10 +10,7 @@ self.onmessage = async event => {
 			self.postMessage({ id, ready: true });
 		} else if (command === "generate") {
 			if (!engine) throw new Error("Model unavailable");
-			const result = await engine.chat.completions.create({
-				messages, temperature: 0, max_tokens: 256,
-				response_format: { type: "json_object" }
-			});
+			const result = await engine.chat.completions.create({ messages, temperature: 0, max_tokens: 160 });
 			self.postMessage({ id, text: result.choices[0]?.message?.content ?? "" });
 		}
 	} catch (error) {
