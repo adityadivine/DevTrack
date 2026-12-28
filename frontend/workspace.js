@@ -11,7 +11,7 @@ const labels = {
 	applications: ["Applications", "Manage your pipeline, prep for interviews, and follow up."],
 	sheets: ["Study sheets", "Group existing practice problems into reusable plans."],
 	report: ["Weekly report", "Review the last seven days and see what is due next."],
-	assistant: ["Prep assistant", "Find relevant records and get a plan based on your workspace."],
+	assistant: ["Blink", "Find relevant records and get a prep plan based on your workspace."],
 	import: ["Import CSV", "Map your spreadsheet columns and review the results before saving."]
 };
 const endpoint = { practice: "/dsa", applications: "/applications" };
