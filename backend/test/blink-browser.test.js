@@ -1,0 +1,59 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const browserModule = process.env.BLINK_BROWSER_MODULE;
+const browserExecutable = process.env.BLINK_BROWSER_EXECUTABLE;
+const frontend = path.resolve(__dirname, "../../frontend");
+
+test("Blink invalidates stale cross-tab results and removes derived vectors", {
+	skip: !browserModule || !browserExecutable ? "Set BLINK_BROWSER_MODULE and BLINK_BROWSER_EXECUTABLE for browser checks" : false,
+	timeout: 30000
+}, async () => {
+	const server = http.createServer(async (request, response) => {
+		try {
+			const name = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+			const file = path.resolve(frontend, "." + name);
+			if (!file.startsWith(frontend + path.sep)) throw new Error("Invalid path");
+			const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
+			const body = await fs.readFile(file);
+			response.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
+			response.end(body);
+		} catch { response.writeHead(404); response.end(); }
+	});
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+	let browser;
+	try {
+		const { chromium } = require(browserModule);
+		browser = await chromium.launch({ executablePath: browserExecutable, headless: true });
+		const context = await browser.newContext();
+		const first = await context.newPage();
+		const url = `http://127.0.0.1:${server.address().port}/dashboard.html?demo=1#assistant`;
+		await first.goto(url);
+		await first.evaluate(async () => {
+			await BlinkVectorStore.initialize("demo");
+			await BlinkVectorStore.save("demo", [{ hash: "synthetic", vector: [1, 2] }]);
+		});
+		const second = await context.newPage();
+		await second.goto(url);
+		await second.evaluate(() => {
+			const key = "devtrack.workspace.demo.v1", value = JSON.parse(localStorage.getItem(key));
+			value.practice.pop();
+			localStorage.setItem(key, JSON.stringify(value));
+		});
+		await first.getByText("This workspace changed in another tab. Reload before using Blink.").waitFor();
+		const cached = await first.evaluate(async () => {
+			await BlinkVectorStore.initialize("demo");
+			return (await BlinkVectorStore.load("demo", ["synthetic"]))[0];
+		});
+		assert.equal(cached, null);
+		await first.getByLabel("Question or topic").fill("queue");
+		await first.getByRole("button", { name: "Find prep steps" }).click();
+		assert.equal(await first.getByText("This workspace changed in another tab. Reload before using Blink.").isVisible(), true);
+	} finally {
+		if (browser) await browser.close();
+		await new Promise(resolve => server.close(resolve));
+	}
+});

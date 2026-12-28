@@ -325,6 +325,8 @@ function saveSheets(sheets) {
 	const next = { ...data, sheets };
 	if (demo) localStorage.setItem(demoKey, JSON.stringify(next));
 	data = next;
+	clearChangedWorkspaceVectors();
+	if (!demo) signalWorkspaceChange();
 }
 
 function reportRows(items, kind, describe, emptyMessage) {
@@ -487,6 +489,7 @@ function structuredAnswer(fact, snapshot) {
 }
 
 let closeBlinkModels = () => {};
+let invalidateBlink = () => {};
 
 function workspaceAssistant() {
 	closeBlinkModels();
@@ -494,6 +497,19 @@ function workspaceAssistant() {
 	const conversation = element("section", "conversation-history");
 	conversation.setAttribute("aria-label", "Previous questions");
 	let lastQuestion = "";
+	invalidateBlink = () => {
+		closeBlinkModels();
+		if (!result.isConnected) return;
+		submit.disabled = false;
+		semantic.disabled = false;
+		generation.disabled = false;
+		cache.disabled = false;
+		clearCache.disabled = false;
+		stop.hidden = true;
+		cache.checked = false;
+		conversation.replaceChildren();
+		result.replaceChildren(element("p", "form-error", "This workspace changed in another tab. Reload before using Blink."));
+	};
 	const panel = toolPanel("What are you preparing for?");
 	const form = element("form", "tool-form");
 	const query = control("Question or topic", "input", { placeholder: "What should I study before Friday’s interview?", maxLength: 300 });
@@ -752,6 +768,10 @@ function workspaceAssistant() {
 		generationLabel, generationStatus, removeModels, submit, stop, copyAnswer, newConversation);
 	form.addEventListener("submit", async event => {
 		event.preventDefault();
+		if (workspaceChangedElsewhere) {
+			invalidateBlink();
+			return;
+		}
 		if (!demo && localStorage.getItem("token") !== workspaceToken) {
 			closeBlinkModels();
 			data = undefined;
@@ -842,7 +862,7 @@ function workspaceAssistant() {
 					workspace: { practice: scoped.practice, applications: scoped.applications }, today: calendarKey(offsetDate()) });
 			});
 			let hits = resultData.hits;
-			if (semantic.checked && embeddingWorker && question.trim()) {
+			if (!resultData.facts && semantic.checked && embeddingWorker && question.trim()) {
 				const docs = BlinkRetrieval.selectForEmbedding(BlinkRetrieval.documents(scoped), 150);
 				const vectors = Array(docs.length).fill(null);
 				const queryVector = (await embeddingRequest("embed", [question])).vectors[0];
@@ -928,6 +948,16 @@ function workspaceAssistant() {
 				}
 				if (version !== requestVersion || data !== snapshot || !result.isConnected) return;
 				if (freshnessFailure) {
+					if (cache.checked) {
+						try {
+							await BlinkVectorStore.clear();
+							cacheStatus.textContent = "Cached vectors cleared because the workspace could not be verified.";
+						} catch {
+							cacheStatus.textContent = "Could not clear cached vectors. Use Clear Blink vector data and try again.";
+						}
+						cache.checked = false;
+					}
+					if (version !== requestVersion || data !== snapshot || !result.isConnected) return;
 					if (generating) generationStatus.textContent = "Local excerpts were discarded because the source records could not be verified.";
 					result.replaceChildren(element("p", "form-error", "Blink could not verify that these records are current. Reload the workspace and try again."));
 					return;

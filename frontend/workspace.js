@@ -16,6 +16,7 @@ const labels = {
 };
 const endpoint = { practice: "/dsa", applications: "/applications" };
 let data;
+let workspaceChangedElsewhere = false;
 const workspaceToken = demo ? null : localStorage.getItem("token");
 let view = "overview";
 let editing;
@@ -85,6 +86,7 @@ async function load() {
 			]);
 			data = { practice, applications, sheets };
 		}
+		workspaceChangedElsewhere = false;
 	} catch (error) {
 		$("load-error-message").textContent = "Could not load the workspace. " + error.message;
 		$("load-error").hidden = false;
@@ -532,6 +534,17 @@ function updateDataset(kind, changed, removeId) {
 	const next = { ...before, [kind]: updated };
 	if (demo) localStorage.setItem(demoKey, JSON.stringify(next));
 	data = next;
+	clearChangedWorkspaceVectors();
+	if (!demo) signalWorkspaceChange();
+}
+
+function clearChangedWorkspaceVectors() {
+	BlinkVectorStore.clearIfPresent().catch(() => announce("Could not clear Blink's cached vectors. Use Clear Blink vector data."));
+}
+
+function signalWorkspaceChange() {
+	try { localStorage.setItem("devtrack.workspace.changed", Date.now() + ":" + Math.random()); }
+	catch { /* Other tabs still verify current records before Blink presents results. */ }
 }
 
 async function saveEntry(payload) {
@@ -645,6 +658,11 @@ function init() {
 			closeBlinkModels();
 			data = undefined;
 			BlinkVectorStore.clear().catch(() => {}).finally(() => location.replace("login.html"));
+		}
+		if ((demo && event.key === demoKey) || (!demo && event.key === "devtrack.workspace.changed")) {
+			workspaceChangedElsewhere = true;
+			invalidateBlink();
+			clearChangedWorkspaceVectors();
 		}
 	});
 	const applyTheme = () => setTheme(localStorage.getItem("theme") ?? "dark");

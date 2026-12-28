@@ -109,5 +109,16 @@ const BlinkVectorStore = (() => {
 		await transactionDone(transaction);
 	}
 
-	return { scopeFor, initialize, fingerprint, load, save, prune, clear };
+	async function clearIfPresent() {
+		epoch++;
+		activeScope = undefined;
+		if (typeof indexedDB === "undefined") return;
+		if (!database && typeof indexedDB.databases === "function") {
+			const databases = await indexedDB.databases();
+			if (!databases.some(entry => entry.name === databaseName)) return;
+		}
+		await clear();
+	}
+
+	return { scopeFor, initialize, fingerprint, load, save, prune, clear, clearIfPresent };
 })();

@@ -18,6 +18,16 @@ async function main() {
 	];
 	const output = await model([...pairs.flat(), ...negatives], { pooling: "mean", normalize: true });
 	const vectors = output.tolist();
+	const queryVariants = [
+		query => "data structures and algorithms: " + query,
+		query => "coding interview practice: " + query,
+		query => "Find relevant notes about " + query,
+		query => "Represent this sentence for searching relevant passages: " + query
+	];
+	const expandedOutput = await model(pairs.flatMap(([, query]) => queryVariants.map(expand => expand(query))), { pooling: "mean", normalize: true });
+	const expandedVectors = expandedOutput.tolist();
+	const expansionRecall = Array(queryVariants.length).fill(0);
+	const ensembleRecall = { maximum: 0, average: 0, rankFusion: 0 };
 	const docs = pairs.map(([content], index) => ({ type: "practice", id: String(index), title: "Record " + index, field: "notes", content }));
 	const totals = { lexical: 0, semantic: 0, hybrid: 0 };
 	const semanticMisses = [];
@@ -33,6 +43,21 @@ async function main() {
 		})).sort((a, b) => b.score - a.score);
 		const lexical = blink.search(pairs[index][1], docs, 50);
 		const contains = rows => rows.slice(0, 5).some(row => row.id === String(index));
+		const variantRanks = [];
+		for (let variant = 0; variant < queryVariants.length; variant++) {
+			const vector = expandedVectors[index * queryVariants.length + variant];
+			const order = pairs.map((_, other) => ({ id: String(other), score: vector.reduce((sum, value, position) => sum + value * vectors[2 * other][position], 0) })).sort((a, b) => b.score - a.score);
+			variantRanks.push(order);
+			expansionRecall[variant] += Number(contains(order));
+		}
+		const allRanks = [ranked, ...variantRanks];
+		const scores = pairs.map((_, other) => {
+			const id = String(other);
+			const hits = allRanks.map(order => ({ rank: order.findIndex(hit => hit.id === id), score: order.find(hit => hit.id === id).score }));
+			return { id, maximum: Math.max(...hits.map(hit => hit.score)), average: hits.reduce((sum, hit) => sum + hit.score, 0) / hits.length,
+				rankFusion: hits.reduce((sum, hit) => sum + 1 / (60 + hit.rank), 0) };
+		});
+		for (const method of Object.keys(ensembleRecall)) ensembleRecall[method] += Number(contains([...scores].sort((a, b) => b[method] - a[method])));
 		const lexicalById = new Map(lexical.map(hit => [hit.id, hit.score]));
 		const maxLexical = Math.max(1, ...lexical.map(hit => hit.score));
 		for (const weight of [0, .02, .05, .1, .2, .4]) {
@@ -68,7 +93,7 @@ async function main() {
 		for (const threshold of thresholds) falsePositiveQueries[threshold] += Number(highest >= threshold);
 	}
 	console.log(JSON.stringify({ total: pairs.length, recallAt5: totals, fusionWeights: trials,
-		unrelatedQueries: negatives.length, falsePositiveQueries, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, semanticMisses, dimensions: output.dims[1] }, null, 2));
+		unrelatedQueries: negatives.length, falsePositiveQueries, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, expansionRecall, ensembleRecall, semanticMisses, dimensions: output.dims[1] }, null, 2));
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

@@ -30,10 +30,12 @@ const graph = new StateGraph(State)
 	.addNode("retrieve", state => ({
 		hits: self.BlinkRetrieval.search(state.query, state.documents, 40)
 	}))
+	.addNode("finishStructured", () => ({ hits: [] }))
 	.addEdge(START, "validate")
 	.addEdge("validate", "classify")
 	.addEdge("classify", "calculate")
-	.addEdge("calculate", "retrieve")
+	.addConditionalEdges("calculate", state => state.facts ? "finishStructured" : "retrieve")
+	.addEdge("finishStructured", END)
 	.addEdge("retrieve", END)
 	.compile();
 
