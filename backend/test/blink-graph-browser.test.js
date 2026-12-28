@@ -121,6 +121,14 @@ test("Blink falls back to standard search when the semantic model or graph worke
 		browser = await chromium.launch({ executablePath: browserExecutable, headless: true });
 		const page = await browser.newPage();
 		page.setDefaultTimeout(8000);
+		// Headless Chrome on Linux may not expose WebGPU. Stub an adapter so the
+		// generation-worker failure path is exercised consistently on every runner.
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, "gpu", {
+				configurable: true,
+				value: { requestAdapter: () => Promise.resolve({}) }
+			});
+		});
 		await page.route("**/blink/embedding-worker.js", route => route.fulfill({
 			status: 200, contentType: "text/javascript",
 			body: 'self.onmessage = event => self.postMessage({ id: event.data.id, error: "Local embedding model could not be loaded or run." });'
