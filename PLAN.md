@@ -420,3 +420,5 @@ Owner-scoped `/api/v1/practice`, `/api/v1/applications` and `/api/v1/sheets` now
 A signed-in browser test also confirmed that a problem edit rejected because of a concurrent change leaves the user's unsaved notes in the editor. The test runs against a disposable database.
 
 The Express server now sends basic MIME-sniffing, framing, referrer and device-permission headers. The full 24-test suite passed against disposable MongoDB and a browser, including header assertions. A complete Content Security Policy, Google sign-in compatibility in the deployed environment, and equivalent headers for separately hosted static files still need verification.
+
+A separate disposable-server integration test verified that password and Google sign-in share the configured in-process request budget and return 429 with a retry header after that budget is exhausted. This does not establish distributed or proxy-aware protection in production.
