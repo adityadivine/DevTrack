@@ -12,6 +12,7 @@ async function main() {
 		throw new Error("Use loopback services, a devtrack_benchmark_* database and DEVTRACK_ALLOW_BENCHMARK=1.");
 	}
 	const marker = randomUUID();
+	const concurrency = 5;
 	const identity = { email: marker + "@benchmark.invalid", password: "BenchOnly123!" };
 	let token, account, connection;
 	async function request(route, options = {}) {
@@ -39,18 +40,24 @@ async function main() {
 			}));
 			await collection.insertMany(rows);
 			count = target;
-			await request("/dsa");
-			const durations = [];
-			for (let iteration = 0; iteration < 20; iteration++) {
-				const start = performance.now();
-				const data = await request("/dsa");
-				durations.push(performance.now() - start);
-				if (data.length !== target) throw new Error("Unexpected synthetic record count.");
+			for (const [mode, route] of [["full", "/dsa"], ["page", "/api/v1/practice?limit=100"]]) {
+				await request(route);
+				const durations = [];
+				await Promise.all(Array.from({ length: concurrency }, async () => {
+					for (let iteration = 0; iteration < 4; iteration++) {
+						const start = performance.now();
+						const data = await request(route);
+						durations.push(performance.now() - start);
+						if ((mode === "full" ? data.length : data.items.length) !== (mode === "full" ? target : 100)) {
+							throw new Error("Unexpected synthetic record count.");
+						}
+					}
+				}));
+				durations.sort((a, b) => a - b);
+				samples.push({ records: target, mode, samples: durations.length, p50Ms: durations[9], p95Ms: durations[18] });
 			}
-			durations.sort((a, b) => a - b);
-			samples.push({ records: target, samples: durations.length, p50Ms: durations[9], p95Ms: durations[18] });
 		}
-		console.log(JSON.stringify({ samples, note: "Sequential warm local requests, including JSON parsing; not a staging load test." }, null, 2));
+		console.log(JSON.stringify({ concurrency, samples, note: "Warm local requests from one synthetic account, including JSON parsing; not a representative staging load test." }, null, 2));
 	} finally {
 		if (connection) {
 			try {

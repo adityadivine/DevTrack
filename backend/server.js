@@ -80,6 +80,7 @@ const dsaSchema = new mongoose.Schema({
 	userId: { type: String, required: true, index: true }
 }, { timestamps: true, optimisticConcurrency: true });
 
+dsaSchema.index({ userId: 1, _id: -1 });
 const DSA = mongoose.model("DSA", dsaSchema);
 
 const appSchema = new mongoose.Schema({
@@ -102,12 +103,15 @@ const appSchema = new mongoose.Schema({
 	userId: { type: String, required: true, index: true }
 }, { timestamps: true, optimisticConcurrency: true });
 
+appSchema.index({ userId: 1, _id: -1 });
 const Application = mongoose.model("Application", appSchema);
-const Sheet = mongoose.model("Sheet", new mongoose.Schema({
+const sheetSchema = new mongoose.Schema({
 	title: { type: String, required: true, trim: true, maxlength: 120 },
 	problemIds: [String],
 	userId: { type: String, required: true, index: true }
-}, { timestamps: true }));
+}, { timestamps: true });
+sheetSchema.index({ userId: 1, _id: -1 });
+const Sheet = mongoose.model("Sheet", sheetSchema);
 
 // ===================== APP SETUP =====================
 
@@ -353,6 +357,29 @@ function deleteOwnedRecord(Model, label) {
 		} catch (error) { return next(error); }
 	};
 }
+
+function paginatedRecords(Model) {
+	return async (req, res, next) => {
+		try {
+			const limitText = req.query.limit ?? "50";
+			const cursor = req.query.cursor;
+			if (typeof limitText !== "string" || !/^(?:[1-9]|[1-9]\d|100)$/.test(limitText)
+				|| (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f\d]{24}$/i.test(cursor)))) {
+				return res.status(400).json({ error: "Use a page size from 1 to 100 and a valid cursor." });
+			}
+			const limit = Number(limitText);
+			const filter = { userId: req.user.userId, ...(cursor && { _id: { $lt: new mongoose.Types.ObjectId(cursor) } }) };
+			const items = await Model.find(filter).sort({ _id: -1 }).limit(limit + 1).lean();
+			const hasMore = items.length > limit;
+			if (hasMore) items.pop();
+			return res.json({ items, nextCursor: hasMore ? String(items.at(-1)._id) : null });
+		} catch (error) { return next(error); }
+	};
+}
+
+app.get("/api/v1/practice", authMiddleware, paginatedRecords(DSA));
+app.get("/api/v1/applications", authMiddleware, paginatedRecords(Application));
+app.get("/api/v1/sheets", authMiddleware, paginatedRecords(Sheet));
 
 function copyFields(source, fields) {
 	if (!source || typeof source !== "object" || Array.isArray(source)) {

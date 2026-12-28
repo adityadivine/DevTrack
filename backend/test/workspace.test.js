@@ -139,6 +139,39 @@ test("ambiguous legacy IDs cannot update or delete another record", {
 	await request("/applications/" + secondApp._id, { method: "DELETE", token: owner });
 });
 
+test("versioned pages use stable owner-scoped cursors", {
+	skip: origin ? false : "Set DEVTRACK_TEST_URL for an isolated MongoDB server"
+}, async () => {
+	const [owner, stranger] = await Promise.all([account(), account()]);
+	const collections = [
+		{ create: "/dsa", page: "/api/v1/practice", body: { problem: "Page test", platform: "Manual", difficulty: "Easy" } },
+		{ create: "/applications", page: "/api/v1/applications", body: { company: "Page company", role: "Engineer", status: "Saved" } },
+		{ create: "/sheets", page: "/api/v1/sheets", body: { title: "Page sheet", problemIds: [] } }
+	];
+	for (const collection of collections) {
+		const expected = [];
+		for (let index = 0; index < 3; index++) expected.push((await request(collection.create,
+			{ method: "POST", token: owner, expected: 201, body: collection.body }))._id);
+		const foreign = await request(collection.create, { method: "POST", token: stranger, expected: 201, body: collection.body });
+		let cursor, seen = [];
+		do {
+			const result = await request(collection.page + "?limit=2" + (cursor ? "&cursor=" + cursor : ""), { token: owner });
+			assert.ok(result.items.length <= 2);
+			seen.push(...result.items.map(item => item._id));
+			cursor = result.nextCursor;
+		} while (cursor);
+		assert.deepEqual([...seen].sort(), [...expected].sort());
+		assert.equal(new Set(seen).size, 3);
+		assert.equal((await request(collection.page, { token: stranger })).items.length, 1);
+		const foreignCursor = await request(collection.page + "?cursor=" + foreign._id, { token: owner });
+		assert.ok(foreignCursor.items.every(item => expected.includes(item._id)));
+		await request(collection.page, { expected: 401 });
+		for (const query of ["?limit=0", "?limit=101", "?limit=1&limit=2", "?cursor=not-an-id"]) {
+			await request(collection.page + query, { token: owner, expected: 400 });
+		}
+	}
+});
+
 test("interview links and sheets are owner scoped, and reviews and timeline persist", {
 	skip: origin ? false : "Set DEVTRACK_TEST_URL for an isolated MongoDB server"
 }, async () => {

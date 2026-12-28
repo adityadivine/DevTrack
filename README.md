@@ -78,6 +78,8 @@ The optional browser regression tests use the installed `playwright-core` develo
 
 DevTrack uses HTML, CSS, and browser JavaScript. Express serves the app and authenticated API, and Mongoose persists account-scoped records. Study sheets and interview rounds reference existing practice records, so progress stays in sync across views.
 
+The versioned read endpoints `/api/v1/practice`, `/api/v1/applications`, and `/api/v1/sheets` accept a bearer token and return `{ items, nextCursor }`. Use `limit` from 1 to 100 (default 50), then pass the returned `cursor` to request the next page. Pages are ordered by descending stable record ID and are owner-scoped. They are not a transactionally frozen snapshot if records change while paging. The current dashboard and legacy endpoints still load complete lists.
+
 Use **Export workspace** in the sidebar to download your account profile, practice records, applications and study sheets as JSON. The file contains private notes and other workspace details; store it carefully. Demo exports contain only demo records. The export excludes credentials, and the profile and record collections are fetched separately, so concurrent edits may not appear as a single atomic snapshot. JSON re-import is not yet available.
 
 **Export calendar** downloads an `.ics` file with dated reviews, open-application follow-ups and interview rounds as all-day events. Event titles include problem and company names, so check the privacy settings of any calendar you import into. This is a snapshot, not a live sync; export again after dates change.
