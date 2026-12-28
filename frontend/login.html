@@ -1,202 +1,33 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>DevTrack</title>
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-	<link rel="stylesheet" href="style.css">
-	<link rel="stylesheet" href="product.css">
-	<script src="https://accounts.google.com/gsi/client" async defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · DevTrack</title>
+  <link rel="stylesheet" href="workspace-font/font.css">
+  <link rel="stylesheet" href="site.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
-<body class="login-page">
-
-	<!-- ===================== NAVBAR ===================== -->
-	
-	<header class="navbar">
-		<div class="nav-container">
-
-			<a class="logo" href="index.html"><span class="brand-mark">D</span>devtrack<span class="brand-period">.</span></a>
-
-			<nav class="nav-links">
-				<a href="index.html" class="nav-item">Home</a>
-				<button id="theme-toggle" class="nav-btn" type="button" aria-label="Toggle dark mode">◐</button>
-				<a href="register.html" class="nav-cta">Create account</a>
-			</nav>
-
-		</div>
-	</header>
-
-
-
-
-	<!-- ===================== HERO ===================== -->
-	<section class="hero">
-		<div class="hero-content">
-			<h1>Track Your Coding Journey</h1>
-			<p>
-				Stay consistent, track your DSA progress, manage applications,
-				and level up your career.
-			</p>
-			<a href="#login" class="cta-btn">Get Started</a>
-		</div>
-	</section>
-
-
-	<!-- ===================== FEATURES ===================== -->
-	<section id="features" class="features">
-		<h2>What We Offer</h2>
-
-		<div class="features-grid">
-			<div class="feature-card">
-				<h3>📊 DSA Tracking</h3>
-				<p>Log problems, track difficulty, and measure your progress.</p>
-			</div>
-
-			<div class="feature-card">
-				<h3>💼 Application Tracker</h3>
-				<p>Keep track of all job applications in one place.</p>
-			</div>
-
-			<div class="feature-card">
-				<h3>⚡ Productivity</h3>
-				<p>Stay consistent with structured tracking and clear goals.</p>
-			</div>
-		</div>
-	</section>
-
-
-	<!-- ===================== ABOUT ===================== -->
-	<section id="about" class="about">
-		<h2>About DevTrack</h2>
-		<p>
-			DevTrack is built for students and developers who want to stay organized
-			and focused. Whether you're preparing for placements or improving your
-			problem-solving skills, DevTrack helps you stay on track.
-		</p>
-	</section>
-
-
-	
-		<!-- ===================== LOGIN ===================== -->
-		
-<!-- ===================== LOGIN ===================== -->
-<section id="login" class="login-section">
-
-	<div class="login-card">
-
-		<h2>Welcome Back</h2>
-		<p class="login-subtext">Continue your coding journey</p>
-
-		<!-- GOOGLE LOGIN -->
-		<div id="google-btn" style="margin-bottom: 15px;"></div>
-
-		<div class="divider">
-			<span>or continue with email</span>
-		</div>
-
-		<form id="login-form">
-
-			<label>Email</label>
-			<input type="email" id="email" required placeholder="Enter email">
-
-			<label>Password</label>
-
-			<div class="password-wrapper">
-				<input type="password" id="password" required placeholder="Enter password">
-				<button type="button" class="eye-btn" id="toggle-password">👁</button>
-			</div>
-
-			<div class="login-options">
-				<label class="remember">
-					<input type="checkbox"> Remember me
-				</label>
-				<a href="#" class="forgot">Forgot password?</a>
-			</div>
-
-			<button type="submit" class="primary-btn">Login</button>
-
-		</form>
-
-		<p class="login-footer">
-			Don't have an account?
-			<a href="register.html">Register</a>
-		</p>
-
-		<small class="trust">No credit card required • Free to use</small>
-
-	</div>
-
-</section>
-
-
-
-	<!-- ===================== CONTACT ===================== -->
-	<!-- <section id="contact" class="contact">
-		<h2>Contact</h2>
-		<p>Email: support@devtrack.com</p>
-	</section> -->
-
-
-	
-<footer class="footer">
-
-	<div class="footer-container">
-
-		<!-- BRAND -->
-		<div class="footer-col">
-			<h3>🚀 DevTrack</h3>
-			<p class="footer-desc">
-				Track your DSA journey, manage applications, and stay consistent.
-			</p>
-
-			<div class="footer-socials">
-				<a href="#">GitHub</a>
-				<a href="#">LinkedIn</a>
-				<a href="#">Twitter</a>
-			</div>
-		</div>
-
-		<!-- PRODUCT -->
-		<div class="footer-col">
-			<h4>Product</h4>
-			<ul>
-				<li><a href="#features">Features</a></li>
-				<li><a href="#login">Login</a></li>
-				<li><a href="register.html">Register</a></li>
-			</ul>
-		</div>
-
-		<!-- RESOURCES -->
-		<div class="footer-col">
-			<h4>Resources</h4>
-			<ul>
-				<li><a href="#">Documentation</a></li>
-				<li><a href="#">Help Center</a></li>
-				<li><a href="#">Privacy Policy</a></li>
-			</ul>
-		</div>
-
-		<!-- CONTACT -->
-		<div class="footer-col">
-			<h4>Contact</h4>
-			<p>Email: support@devtrack.com</p>
-			<p>Chennai, India</p>
-		</div>
-
-	</div>
-
-	<div class="footer-bottom">
-		<p>© 2026 DevTrack • Built by Aditya Raj</p>
-	</div>
-
-</footer>
-
-
-
-
-	<script src="script.js"></script>
+<body>
+<header class="site-header"><a class="site-brand" href="index.html"><span aria-hidden="true">D</span>DevTrack</a><nav aria-label="Site"><a href="dashboard.html?demo=1">Demo</a><a href="login.html">Sign in</a><button id="theme-toggle" type="button" aria-label="Change appearance">◐</button></nav></header>
+<main class="account-layout" id="login">
+  <div>
+    <h1>Sign in to DevTrack</h1>
+    <p>Open your practice log and application pipeline.</p>
+  </div>
+  <section class="account-panel" aria-label="Sign in">
+    <div id="google-btn" hidden></div>
+    <p class="divider" hidden>Or continue with email</p>
+    <form id="login-form">
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <div class="password-line"><input id="password" type="password" autocomplete="current-password" required><button id="toggle-password" type="button">Show</button></div>
+      <button type="submit" class="site-button primary">Sign in</button>
+    </form>
+    <p>New to DevTrack? <a href="register.html">Create an account</a></p>
+  </section>
+</main>
+  <script src="api.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>

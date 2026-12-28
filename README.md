@@ -1,282 +1,77 @@
-# 🚀 DevTrack
+# DevTrack
 
-DevTrack is a full-stack developer productivity application that helps users track their DSA progress and job applications in one place.
+DevTrack brings coding practice, interview preparation, and job applications into one personal workspace. Open **Today** to see which problems need a review, which applications need a follow-up, and what to prepare for upcoming interviews.
 
-Built with a focus on real-world architecture, it demonstrates modern authentication systems, API design, and clean frontend–backend integration.
+## What you can do
 
----
+| Workspace | What it does |
+| --- | --- |
+| **Today** | See reviews, application follow-ups, and interview prep. Switch between today, overdue items, and the next seven days. |
+| **Practice** | Track problems by platform, difficulty, and status. Add tags, links, and notes. Rate your recall after a review to schedule the next one. |
+| **Applications** | Filter roles by stage and sort by follow-up date. Save job descriptions, add interview rounds, build checklists, and link practice problems. See stage changes, reminders, and interview updates in the application timeline. |
+| **Study sheets** | Group existing problems into personal study plans. Solving a problem updates every sheet that includes it. |
+| **Weekly report** | Review the last seven calendar days of recall ratings, see topics that need attention, and open the records behind upcoming deadlines. |
+| **Blink** | Get a rule-based prep plan from your saved notes, interview details, and reviews. Each recommendation links back to the records it used. Blink runs in the browser without a hosted model, API key, or paid service. |
+| **CSV import and export** | Upload or paste a CSV, map columns, and preview invalid or duplicate rows before importing. Retry failed rows or export the records that match your current filters. |
 
-##  Why DevTrack?
+Use **Ctrl+K** or **Cmd+K** to find saved notes and records or jump to a workspace view. DevTrack supports dark and light themes and respects your system’s reduced-motion setting.
 
-Preparing for placements requires consistency and organization.
+## Run locally
 
-DevTrack solves this by providing:
+**Requirements** are Node.js 22 or newer and npm. Start MongoDB for registration and account-backed storage. The sample workspace works without MongoDB.
 
-* A structured way to track DSA problems
-* A centralized job application tracker
-* A clean dashboard to monitor progress
+In PowerShell, from the repository root:
 
----
-
-##  Features
-
-###  Authentication
-
-* User registration and login (email/password)
-* Google OAuth 2.0 integration
-* Password hashing using bcrypt
-* JWT-based authentication system
-* Token expiration handling (expiresIn)
-* Protected routes using middleware
-* User-specific data isolation
-* Automatic logout on token expiry (401 handling)
-* Manual logout functionality
-* Unified auth flow (Google + email)
-
----
-
-###  DSA Tracker
-
-* Add problems (name, platform, difficulty)
-* Edit and delete entries
-* View all solved problems
-* Data scoped per user
-
----
-
-###  Application Tracker
-
-* Track job applications
-* Update application status
-* Delete entries
-* Organized per-user view
-
----
-
-###  UI/UX
-
-* Clean, responsive interface
-* SaaS-style authentication pages
-* Password visibility toggle (👁)
-* Smooth hover interactions
-* Google login integration
-* Dark mode with persistence (localStorage)
-* Sticky glassmorphism navbar
-* Premium multi-column footer
-
----
-
-##  Tech Stack
-
-### Frontend
-
-* HTML
-* CSS
-* JavaScript (Vanilla)
-
-### Backend
-
-* Node.js
-* Express.js
-
-### Database
-
-* MongoDB (Mongoose)
-
-### Authentication
-
-* JWT (JSON Web Tokens)
-* bcrypt
-* Google OAuth 2.0
-
----
-
-##  Project Structure
-
-```bash
-DevTrack/
-├── backend/
-│   ├── server.js
-│   ├── package.json
-│   └── .env
-│
-├── frontend/
-│   ├── index.html
-│   ├── login.html
-│   ├── register.html
-│   ├── dashboard.html
-│   ├── script.js
-│   └── style.css
-│
-├── .gitignore
-└── README.md
-```
-
----
-
-## ⚙️ Setup Instructions
-
-### Clone the repository
-
-```bash
-git clone https://github.com/adityadivine/DevTrack.git
-cd DevTrack
-```
-
----
-
-### Backend Setup
-
-```bash
+```powershell
 cd backend
-npm install
-```
-
-Create `.env` file using `backend/.env.example`:
-
-```env
-PORT=3000
-MONGODB_URI=mongodb://127.0.0.1:27017/devtrack
-JWT_SECRET=replace-with-a-long-random-secret
-JWT_EXPIRES_IN=1d
-GOOGLE_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
-CORS_ORIGINS=http://localhost:5500,http://127.0.0.1:5500
-```
-
-Start server:
-
-```bash
+npm ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
-Runs on:
+- [Homepage](http://localhost:3000/)
+- [Interactive demo](http://localhost:3000/dashboard.html?demo=1)
+- [Try Blink with sample records](http://localhost:3000/dashboard.html?demo=1#assistant)
 
-```
-http://localhost:3000
-```
+The demo starts with sample records and saves edits in the current browser. Signed-in records are stored separately in MongoDB. Express serves the frontend and API together, so the default setup needs only one local server.
 
----
+### Environment variables
 
-### Frontend Setup
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port. Defaults to `3000`. |
+| `MONGODB_URI` | MongoDB connection string. Defaults to `mongodb://127.0.0.1:27017/devtrack`. |
+| `JWT_SECRET` | Session signing secret. A random per-process value is used locally when omitted. Production requires a unique secret of at least 32 bytes. |
+| `JWT_EXPIRES_IN` | Sign-in token lifetime. Defaults to `1d`. |
+| `GOOGLE_CLIENT_ID` | Optional web OAuth client ID. Configure the frontend origin in your Google application to enable Google sign-in. |
+| `CORS_ORIGINS` | Comma-separated allowlist for a separately hosted frontend. The local static frontend can run on port 5500 with the API on port 3000. |
 
-⚠️ Do NOT use file://
+Copy the settings from [backend/.env.example](backend/.env.example). Keep credentials in your local environment.
 
-```bash
-npx serve frontend
-```
+## Test the project
 
-Open:
+From the repository root:
 
-```
-http://localhost:5500/login.html
-```
-
----
-
-## How It Works
-
-### Email Authentication
-
-1. User logs in → JWT issued
-2. Token stored in localStorage
-3. Token sent with API requests
-4. Backend verifies token
-5. Authorized data returned
-
----
-
-### Google OAuth Flow
-
-```text
-User clicks Google Login
-        ↓
-Google authenticates user
-        ↓
-Frontend receives ID token
-        ↓
-Backend verifies token
-        ↓
-User created/fetched
-        ↓
-JWT issued
-        ↓
-User logged in
+```powershell
+npm --prefix backend run check
+npm --prefix backend test
 ```
 
----
+For integration tests, run DevTrack against a **disposable MongoDB database**, then point the test suite to that server. The suite creates synthetic accounts and exercises persistence, review scheduling, timeline history, and cross-account isolation.
 
-## Authentication Flow
-
-```text
-Login (Email / Google)
-        ↓
-JWT Issued
-        ↓
-Stored in LocalStorage
-        ↓
-Request → Backend verifies
-        ↓
-Access / Expiry handling
+```powershell
+$env:DEVTRACK_TEST_URL = 'http://127.0.0.1:3000'
+npm --prefix backend test
 ```
 
----
+`GET /api/health` reports process health. `GET /api/ready` reports MongoDB readiness.
 
-## Architecture Highlights
+## Architecture and roadmap
 
-* Centralized API handler (`fetchWithAuth`)
-* Unified auth system (OAuth + JWT)
-* Stateless session management
-* Middleware-based route protection
-* User-level data isolation
-* Persistent UI state (dark mode)
-* Clean separation of concerns
+DevTrack uses HTML, CSS, and browser JavaScript. Express serves the app and authenticated API, and Mongoose persists account-scoped records. Study sheets and interview rounds reference existing practice records, so progress stays in sync across views.
 
----
+See [PLAN.md](PLAN.md) for architecture decisions, verification results, and upcoming milestones such as session hardening, platform sync, and notifications. See [AGENTS.md](AGENTS.md) for repository conventions.
 
-## Current Limitations
+## Developer contact
 
-* No refresh token system
-* OAuth limited to Google
-* No frontend framework yet
-* Basic backend validation
-
----
-
-## Future Improvements
-
-* Refresh tokens
-* GitHub OAuth
-* Next.js migration
-* Docker support
-* Analytics dashboard (streaks, insights)
-* Pagination & filtering
-* Rate limiting & caching
-* Deployment (Vercel + backend hosting)
-
----
-
-## Learning Outcomes
-
-This project demonstrates:
-
-* Full-stack development workflow
-* REST API design
-* JWT authentication systems
-* OAuth integration
-* Secure password handling
-* MongoDB data modeling
-* Frontend–backend integration
-* Session lifecycle handling
-* Real-world system design fundamentals
-
----
-
-## Author
-
-Aditya Raj
-
----
-
-## Support
-
-If you found this useful, consider giving it a star ⭐
+[Aditya on LinkedIn](https://www.linkedin.com/adityadivine) · [aditya.swe.work@gmail.com](mailto:aditya.swe.work@gmail.com)
