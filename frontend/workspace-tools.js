@@ -1043,12 +1043,98 @@ function workspaceAssistant() {
 			result.replaceChildren(blinkChecklistProposal(chosen));
 			animateWorkspace(result);
 		}),
+		toolButton("Review a past interview", () => {
+			result.replaceChildren(blinkRetrospective());
+			animateWorkspace(result);
+		}),
 		toolButton("Draft a follow-up", () => {
 			const chosen = select.input.value !== "" ? rounds[Number(select.input.value)] : rounds[0];
 			result.replaceChildren(blinkFollowUp(chosen?.item));
 			animateWorkspace(result);
 		}));
 	return [panel, shortcuts, result, conversation];
+}
+
+function blinkRetrospective() {
+	const panel = toolPanel("Interview retrospective");
+	const today = calendarKey(offsetDate());
+	const rounds = (data.applications ?? []).flatMap(item => (item.rounds ?? [])
+		.filter(round => round.date && round.date <= today).map(round => ({ item, round })))
+		.sort((a, b) => b.round.date.localeCompare(a.round.date));
+	if (!rounds.length) {
+		panel.append(element("p", "tool-muted", "Add a past interview round to an application to review it here."));
+		return panel;
+	}
+	const choice = control("Past interview", "select");
+	choice.input.append(...rounds.map(({ item, round }, index) =>
+		new Option(item.company + " · " + round.title + " · " + shortDate(round.date), String(index))));
+	const fields = ["Questions asked", "Topics covered", "Difficulties encountered", "Areas for improvement"]
+		.map(caption => ({ caption, ...control(caption, "textarea", { maxLength: 1000 }) }));
+	const preview = element("div", "retrospective-preview");
+	const status = statusText();
+	panel.append(element("p", "tool-muted", "Write what happened, then preview related practice and choose any follow-up tasks before saving."),
+		choice.label, ...fields.map(field => field.label));
+	const show = toolButton("Preview retrospective", () => {
+		preview.replaceChildren();
+		status.textContent = "";
+		if (workspaceChangedElsewhere) { status.textContent = "Reload the workspace before saving a retrospective."; return; }
+		const selected = rounds[Number(choice.input.value)];
+		const parts = fields.map(field => ({ label: field.caption, value: field.input.value.trim() })).filter(field => field.value);
+		if (!parts.length) { status.textContent = "Add at least one retrospective note."; return; }
+		const note = "Retrospective (" + today + ")\n" + parts.map(field => field.label + ": " + field.value).join("\n");
+		const allNotes = [selected.round.notes?.trim(), note].filter(Boolean).join("\n\n");
+		if (allNotes.length > 4000) { status.textContent = "The existing round notes and retrospective exceed 4,000 characters."; return; }
+		preview.append(element("h3", "", "Notes to append"), element("p", "", note), sourceLink("applications", selected.item));
+		const docs = BlinkRetrieval.documents({ practice: data.practice });
+		const hits = BlinkRetrieval.search(parts.map(field => field.value).join(" "), docs, 5);
+		const choices = [];
+		if (hits.length) preview.append(element("h3", "", "Related practice and optional follow-up tasks"));
+		for (const hit of hits) {
+			const problem = data.practice.find(item => entryId(item) === hit.id);
+			if (!problem) continue;
+			const checkbox = element("input"); checkbox.type = "checkbox";
+			const text = ("Review " + problem.problem).slice(0, 180);
+			const label = element("label", "semantic-toggle");
+			label.append(checkbox, element("span", "", text));
+			const row = element("div", "proposal-row");
+			row.append(label, sourceLink("practice", problem));
+			preview.append(row);
+			choices.push({ checkbox, problem, text });
+		}
+		if (!hits.length) preview.append(element("p", "tool-muted", "No saved practice records matched these notes."));
+		const save = toolButton("Save retrospective and selected tasks", async () => {
+			save.disabled = true;
+			try {
+				if (workspaceChangedElsewhere) throw new Error("The workspace changed in another tab. Reload and review again.");
+				const [applications, practice] = demo ? [data.applications, data.practice] : await Promise.all([
+					devtrackRequest("/applications", { authenticated: true }), devtrackRequest("/dsa", { authenticated: true })
+				]);
+				const current = applications.find(item => entryId(item) === entryId(selected.item));
+				const target = current?.rounds?.find(round => String(round._id) === String(selected.round._id));
+				if (!target || (demo ? JSON.stringify(current) !== JSON.stringify(selected.item) : current.__v !== selected.item.__v)) {
+					throw new Error("This interview changed. Reload and review the retrospective again.");
+				}
+				const requested = choices.filter(item => item.checkbox.checked);
+				if (requested.some(item => !practice.some(problem => entryId(problem) === entryId(item.problem)))) {
+					throw new Error("A selected practice problem is no longer available. Reload and review again.");
+				}
+				const existing = new Set((target.tasks ?? []).map(task => task.text.trim().toLowerCase()));
+				const additions = requested.filter(item => !existing.has(item.text.toLowerCase())).map(item => ({ text: item.text, done: false }));
+				if ((target.tasks?.length ?? 0) + additions.length > 30) throw new Error("An interview can contain up to 30 checklist tasks.");
+				const updatedRounds = current.rounds.map(round => ({
+					_id: round._id, title: round.title, date: round.date ?? "", notes: String(round._id) === String(target._id) ? allNotes : round.notes ?? "",
+					problemIds: round.problemIds ?? [], tasks: String(round._id) === String(target._id) ? [...(round.tasks ?? []), ...additions] : round.tasks ?? []
+				}));
+				const updated = await writeEntry("applications", current, { rounds: updatedRounds, ...(!demo && { roundVersion: current.__v }) });
+				updateDataset("applications", updated);
+				status.textContent = "Retrospective saved with " + additions.length + (additions.length === 1 ? " task." : " tasks.");
+				announce("Interview retrospective saved.");
+			} catch (error) { status.textContent = error.message; save.disabled = false; }
+		}, true);
+		preview.append(save);
+	});
+	panel.append(show, preview, status);
+	return panel;
 }
 
 function parseCsv(text) {

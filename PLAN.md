@@ -376,3 +376,5 @@ Verified the three backend tests with a disposable MongoDB instance, including c
 ## Blink 2.0
 
 See [BLINK_PLAN.md](BLINK_PLAN.md) for the local-first retrieval, LangGraph and optional on-device inference plan. This supersedes Milestone 4's hosted-provider assumption. Standard mode remains available without model downloads. Semantic and generative modes require explicit consent and independent verification.
+
+Recent Blink work adds source freshness checks, cross-tab invalidation, cache clearing on edits, and a preview-and-confirm retrospective for past interviews. Browser checks covered cross-tab demo deletion, simulated signed-in change notifications and saving retrospective notes in demo mode. The full suite passed 15 checks with disposable MongoDB and an optional local browser before the retrospective addition; the retrospective browser check and backend syntax check also passed afterward. Signed-in retrospective persistence, mobile verification, broader model safety checks and the retrieval-quality target remain open. No release gate is marked complete by these checks.

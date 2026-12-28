@@ -30,6 +30,7 @@ test("Blink invalidates stale cross-tab results and removes derived vectors", {
 		browser = await chromium.launch({ executablePath: browserExecutable, headless: true });
 		const context = await browser.newContext();
 		const first = await context.newPage();
+		await first.setViewportSize({ width: 390, height: 844 });
 		const url = `http://127.0.0.1:${server.address().port}/dashboard.html?demo=1#assistant`;
 		await first.goto(url);
 		await first.evaluate(async () => {
@@ -52,6 +53,20 @@ test("Blink invalidates stale cross-tab results and removes derived vectors", {
 		await first.getByLabel("Question or topic").fill("queue");
 		await first.getByRole("button", { name: "Find prep steps" }).click();
 		assert.equal(await first.getByText("This workspace changed in another tab. Reload before using Blink.").isVisible(), true);
+		await first.evaluate(() => {
+			const key = "devtrack.workspace.demo.v1", value = JSON.parse(localStorage.getItem(key));
+			value.applications[0].rounds = [{ _id: "past-round", title: "Past screen", date: "2020-01-01", notes: "Existing notes", tasks: [], problemIds: [] }];
+			localStorage.setItem(key, JSON.stringify(value));
+		});
+		await first.reload();
+		await first.getByRole("button", { name: "Review a past interview" }).click();
+		await first.getByLabel("Questions asked").fill("queue traversal");
+		await first.getByRole("button", { name: "Preview retrospective" }).click();
+		await first.getByRole("button", { name: "Save retrospective and selected tasks" }).click();
+		await first.getByText("Retrospective saved with 0 tasks.").waitFor();
+		const notes = await first.evaluate(() => JSON.parse(localStorage.getItem("devtrack.workspace.demo.v1")).applications[0].rounds[0].notes);
+		assert.match(notes, /Existing notes/);
+		assert.match(notes, /Questions asked: queue traversal/);
 	} finally {
 		if (browser) await browser.close();
 		await new Promise(resolve => server.close(resolve));
