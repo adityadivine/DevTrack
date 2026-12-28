@@ -128,6 +128,19 @@ test("recall schedule uses calendar dates and caps independently recalled interv
 	assert.throws(() => nextReview("2030-02-30", "Forgot"), /valid review date/);
 });
 
+test("review summaries count recorded ratings within their inclusive date window", () => {
+	const { reviewSummary } = require("../../frontend/prep-rules");
+	const one = { _id: "a", reviews: [
+		{ day: "2030-02-01", rating: "Forgot" }, { day: "2030-02-02", rating: "Needed a hint" },
+		{ day: "2030-02-08", rating: "Solved independently" }, { day: "2030-02-09", rating: "Forgot" }
+	] };
+	const summary = reviewSummary([one, { _id: "b", reviews: [{ day: "2030-02-04", rating: "Unknown" }] }], "2030-02-02", "2030-02-08");
+	assert.equal(summary.independent, 1);
+	assert.equal(summary.hint, 1);
+	assert.equal(summary.forgot, 0);
+	assert.deepEqual(summary.records, [one]);
+});
+
 test("ambiguous legacy IDs cannot update or delete another record", {
 	skip: origin ? false : "Set DEVTRACK_TEST_URL for an isolated MongoDB server"
 }, async () => {

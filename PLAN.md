@@ -425,6 +425,8 @@ A separate disposable-server integration test verified that password and Google 
 
 The repository now selects Node 22 through `.nvmrc`, CI reads that file, and the backend manifest declares Node 22 or newer. An isolated clean install using the updated lockfile passed. Deployment images and runtime patch-version policy still need to be defined for staging and production.
 
+The weekly report compares saved recall ratings for the current and previous seven-day periods and links to records reviewed in the earlier period. The UI identifies these as rating counts rather than unique problems and notes that older history may be incomplete. A boundary-focused unit test and a 390 px demo browser check passed. This does not supply missing historical solve or application events.
+
 Unknown accounts and accounts without a local password now perform a dummy bcrypt comparison before receiving the same invalid-credentials response as an incorrect password. A disposable-database test verified response equivalence and successful sign-in, and all 26 tests passed with a local browser. This reduces one timing discrepancy but does not establish constant-time authentication or eliminate account enumeration elsewhere.
 
 Successful sign-ins are now excluded from the failed-attempt budget; an isolated HTTP test verifies that successes do not consume the budget and repeated failures still receive 429. The process-local and proxy limitations above remain.

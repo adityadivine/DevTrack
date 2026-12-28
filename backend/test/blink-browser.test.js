@@ -34,6 +34,11 @@ test("Blink invalidates stale cross-tab results and saves demo retrospectives", 
 		await first.setViewportSize({ width: 390, height: 844 });
 		const url = `http://127.0.0.1:${server.address().port}/dashboard.html?demo=1#assistant`;
 		await first.goto(url);
+		await first.goto(url.replace("#assistant", "#report"));
+		await first.getByRole("heading", { name: "Review activity" }).waitFor();
+		assert.equal(await first.getByText("Recorded ratings, not unique problems. Older history may be incomplete.").isVisible(), true);
+		assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+		await first.goto(url);
 		const [calendarDownload] = await Promise.all([first.waitForEvent("download"), first.getByRole("button", { name: "Export calendar" }).click()]);
 		const calendarText = await fs.readFile(await calendarDownload.path(), "utf8");
 		assert.match(calendarText, /BEGIN:VCALENDAR/);

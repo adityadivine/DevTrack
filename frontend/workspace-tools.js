@@ -356,6 +356,21 @@ function workspaceReport() {
 	const range = element("p", "tool-muted", shortDate(start) + " – " + shortDate(day));
 	const independent = data.practice.filter(item => item.reviews?.some(review =>
 		review.rating === "Solved independently" && review.day >= start && review.day <= day));
+	const previousStart = calendarKey(offsetDate(-13));
+	const previousEnd = calendarKey(offsetDate(-7));
+	const currentSummary = prepRules.reviewSummary(data.practice, start, day);
+	const previousSummary = prepRules.reviewSummary(data.practice, previousStart, previousEnd);
+	const comparison = toolPanel("Review activity");
+	comparison.append(element("p", "tool-muted", "Recorded ratings, not unique problems. Older history may be incomplete."));
+	const totals = element("dl", "metrics");
+	for (const [label, key] of [["Solved independently", "independent"], ["Needed a hint", "hint"], ["Forgot", "forgot"]]) {
+		const metric = element("div");
+		metric.append(element("dt", "", label), element("dd", "", String(currentSummary[key])),
+			element("dd", "metric-detail", previousSummary[key] + " in the previous 7 days"));
+		totals.append(metric);
+	}
+	comparison.append(totals, element("h3", "", "Problems reviewed in the previous 7 days"),
+		reportRows(previousSummary.records, "practice", item => item.platform, "No saved review ratings in the previous 7 days."));
 	const solved = toolPanel("Recalled independently");
 	solved.append(reportRows(independent, "practice", item => item.platform, "No independent recall ratings this week."));
 
@@ -390,7 +405,7 @@ function workspaceReport() {
 	deadlines.append(element("h3", "", "Reviews"), reportRows(reviews, "practice", item => formatActionDate(item.reviewOn), "No reviews due."),
 		element("h3", "", "Application follow-ups"), reportRows(followUps, "applications", item => formatActionDate(item.followUpOn), "No follow-ups due."),
 		element("h3", "", "Interviews"), roundList.children.length ? roundList : element("p", "tool-muted", "No interviews scheduled."));
-	root.append(range, solved, weak, deadlines);
+	root.append(range, comparison, solved, weak, deadlines);
 	return root;
 }
 
