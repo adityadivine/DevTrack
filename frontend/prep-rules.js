@@ -46,7 +46,22 @@ const prepRules = (() => {
 		return events.map(text => ({ at, text }));
 	}
 
-	return { recallRatings, nextReview, timelineEvents };
+	function reviewSummary(practice, start, end) {
+		const totals = { independent: 0, hint: 0, forgot: 0, records: [] };
+		for (const item of practice ?? []) {
+			let included = false;
+			for (const review of item.reviews ?? []) {
+				if (typeof review.day !== "string" || review.day < start || review.day > end) continue;
+				const key = review.rating === "Solved independently" ? "independent"
+					: review.rating === "Needed a hint" ? "hint" : review.rating === "Forgot" ? "forgot" : null;
+				if (key) { totals[key]++; included = true; }
+			}
+			if (included) totals.records.push(item);
+		}
+		return totals;
+	}
+
+	return { recallRatings, nextReview, timelineEvents, reviewSummary };
 })();
 
 if (typeof module !== "undefined") module.exports = prepRules;

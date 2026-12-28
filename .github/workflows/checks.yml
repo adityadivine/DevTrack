@@ -23,17 +23,22 @@ jobs:
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/devtrack_ci
       DEVTRACK_TEST_URL: http://127.0.0.1:3000
+      # Non-production test hooks used to exercise verification and recovery flows
+      # and to register many synthetic accounts from the CI loopback address.
+      DEVTRACK_AUTH_TOKEN_RESPONSE: "1"
+      DEVTRACK_TEST_RATE_LIMITS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm --prefix backend ci
       - run: |
           npm --prefix backend run check
           for file in frontend/*.js; do node --check "$file" || exit 1; done
+          npm --prefix backend run build:blink
       - run: npm --prefix backend audit --audit-level=high
       - name: Exercise the real API with MongoDB
         run: |
@@ -43,6 +48,12 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           if ! curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-connrefused "$DEVTRACK_TEST_URL/api/ready"; then
             cat "$RUNNER_TEMP/devtrack.log"
+            exit 1
+          fi
+          export BLINK_BROWSER_MODULE="$PWD/node_modules/playwright-core"
+          export BLINK_BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          if [ -z "$BLINK_BROWSER_EXECUTABLE" ]; then
+            echo "A Chromium browser is required for Blink browser checks."
             exit 1
           fi
           npm test

@@ -6,9 +6,16 @@
   <title>Workspace · DevTrack</title>
   <link rel="stylesheet" href="workspace-font/font.css">
   <link rel="stylesheet" href="workspace.css">
+  <script src="config.js" defer></script>
   <script src="api.js" defer></script>
   <script src="demo-data.js" defer></script>
   <script src="prep-rules.js" defer></script>
+  <script src="calendar-export.js" defer></script>
+  <script src="blink/retrieval.js" defer></script>
+  <script src="blink/facts.js" defer></script>
+  <script src="blink/workflow.js" defer></script>
+  <script src="blink/vector-store.js" defer></script>
+  <script src="workspace-import.js" defer></script>
   <script src="workspace-tools.js" defer></script>
   <script src="workspace.js" defer></script>
 </head>
@@ -26,10 +33,13 @@
         <a href="#sheets" data-view="sheets">Study sheets</a>
         <a href="#report" data-view="report">Weekly report</a>
         <a href="#assistant" data-view="assistant">Blink</a>
-        <a href="#import" data-view="import">Import CSV</a>
+        <a href="#import" data-view="import">Import</a>
       </nav>
       <div class="rail-end">
+        <button id="export-calendar" type="button"><span aria-hidden="true">▦</span><span>Export calendar</span></button>
+        <button id="export-workspace" type="button"><span aria-hidden="true">↓</span><span>Export workspace</span></button>
         <button id="theme" type="button"><span aria-hidden="true">◐</span><span id="theme-label">Dark appearance</span></button>
+        <a href="account.html" id="account-link"><span aria-hidden="true">◎</span><span>Account</span></a>
         <a href="login.html" id="session"><span aria-hidden="true">↪</span><span id="session-label">Sign out</span></a>
       </div>
     </aside>
@@ -94,10 +104,15 @@
           <div class="tracker-options">
             <label id="group-label">Group by <select id="group"><option value="none">None</option><option value="tags">Tag</option><option value="platform">Platform</option></select></label>
             <label id="sort-label" hidden>Sort by <select id="sort"><option value="recent">Recently added</option><option value="follow-up">Next follow-up</option></select></label>
+            <div id="application-layout" class="layout-switch" role="group" aria-label="Application layout" hidden>
+              <button class="button" id="application-list" type="button" aria-pressed="true">List</button>
+              <button class="button" id="application-board-toggle" type="button" aria-pressed="false">Board</button>
+            </div>
             <button class="button" type="button" id="export-records" disabled>Export filtered CSV</button>
           </div>
           <p id="record-count" class="record-count" role="status"></p>
           <ul id="record-list" class="record-list"></ul>
+          <div id="application-board" class="application-board" aria-label="Applications by stage" hidden></div>
           <p class="panel-placeholder" id="records-empty"></p>
         </section>
         <section id="workspace-tool" class="workspace-tool" hidden></section>

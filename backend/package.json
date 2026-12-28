@@ -1,25 +1,40 @@
 {
   "name": "devtrack",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=22"
+  },
   "description": "",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
-    "check": "node --check server.js"
+    "check": "node --check server.js",
+    "backup": "node tools/backup-restore.js backup",
+    "restore": "node tools/backup-restore.js restore",
+    "build:blink": "esbuild blink/graph.js --bundle --minify --platform=browser --format=iife --outfile=../frontend/blink/graph-worker.js && esbuild blink/embedding.js --bundle --minify --platform=browser --format=esm --outfile=../frontend/blink/embedding-worker.js && esbuild blink/generation.js --bundle --minify --platform=browser --format=esm --outfile=../frontend/blink/generation-worker.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@langchain/core": "^1.5.7",
+    "@langchain/langgraph": "^1.8.2",
+    "@mlc-ai/web-llm": "^0.2.89",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "esbuild": "^0.28.2",
     "express": "^5.2.1",
+    "express-rate-limit": "8.7.6",
     "google-auth-library": "^10.6.2",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.4.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
   }
 }

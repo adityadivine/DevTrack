@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recover account · DevTrack</title>
+  <link rel="stylesheet" href="workspace-font/font.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="recovery">
+<header class="site-header"><a class="site-brand" href="index.html"><span aria-hidden="true">D</span>DevTrack</a><nav aria-label="Site"><a href="dashboard.html?demo=1">Demo</a><a href="login.html">Sign in</a><button id="theme-toggle" type="button" aria-label="Change appearance">◐</button></nav></header>
+<main class="account-layout">
+  <div>
+    <h1>Recover your account</h1>
+    <p>Request a one-time link by email, then choose a new password. Existing sessions are signed out after a reset.</p>
+  </div>
+  <section class="account-panel" aria-label="Account recovery">
+    <form id="recovery-request-form">
+      <label for="recovery-email">Email</label><input id="recovery-email" type="email" autocomplete="email" required>
+      <button type="submit" class="site-button primary">Send recovery link</button>
+      <p id="recovery-request-status" class="status" role="status" hidden></p>
+    </form>
+    <form id="recovery-confirm-form" hidden>
+      <label for="recovery-password">New password</label>
+      <div class="password-line"><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" aria-describedby="recovery-password-hint" required><button id="toggle-recovery-password" type="button">Show</button></div>
+      <p id="recovery-password-hint">At least 8 characters, including a letter and a number.</p>
+      <label for="recovery-confirm">Confirm new password</label>
+      <div class="password-line"><input id="recovery-confirm" type="password" autocomplete="new-password" required><button id="toggle-recovery-confirm" type="button">Show</button></div>
+      <button type="submit" class="site-button primary">Set new password</button>
+      <p id="recovery-confirm-status" class="status" role="status" hidden></p>
+    </form>
+    <p><a href="login.html">Back to sign in</a></p>
+  </section>
+</main>
+<footer class="site-footer"><h2>DevTrack</h2><address><a href="index.html">Home</a></address></footer>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="account.js"></script>
+</body>
+</html>

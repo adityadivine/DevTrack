@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account · DevTrack</title>
+  <link rel="stylesheet" href="workspace-font/font.css">
+  <link rel="stylesheet" href="site.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body data-page="account">
+<header class="site-header"><a class="site-brand" href="index.html"><span aria-hidden="true">D</span>DevTrack</a><nav aria-label="Site"><a href="dashboard.html">Workspace</a><a href="dashboard.html?demo=1">Demo</a><button id="theme-toggle" type="button" aria-label="Change appearance">◐</button></nav></header>
+<main class="account-layout account-page">
+  <div>
+    <h1>Account and data</h1>
+    <p>Review how you sign in, manage active sessions, export your workspace, and delete your account.</p>
+    <p><a href="dashboard.html">Back to workspace</a></p>
+  </div>
+  <div class="account-sections">
+    <section class="account-panel" aria-labelledby="profile-heading">
+      <h2 id="profile-heading">Profile</h2>
+      <dl class="account-facts" id="account-facts"><div><dt>Loading</dt><dd>…</dd></div></dl>
+      <p id="account-status" class="status" role="status" hidden></p>
+      <p id="account-error" class="error" role="alert" hidden></p>
+      <div class="account-actions">
+        <button id="resend-verification" type="button" class="site-button" hidden>Resend verification email</button>
+        <button id="export-account" type="button" class="site-button">Export workspace JSON</button>
+      </div>
+    </section>
+    <section class="account-panel" aria-labelledby="signin-heading">
+      <h2 id="signin-heading">Sign-in methods</h2>
+      <p id="google-summary" class="tool-muted">Loading Google sign-in status…</p>
+      <div id="google-link" hidden></div>
+      <button id="unlink-google" type="button" class="site-button" hidden>Unlink Google</button>
+    </section>
+    <section class="account-panel" aria-labelledby="sessions-heading">
+      <h2 id="sessions-heading">Active sessions</h2>
+      <p class="tool-muted">Each browser sign-in creates a revocable session. Signing out everywhere also invalidates older app tokens.</p>
+      <ul id="session-list" class="session-list"></ul>
+      <button id="logout-all" type="button" class="site-button">Sign out everywhere</button>
+    </section>
+    <section class="account-panel danger-panel" aria-labelledby="delete-heading">
+      <h2 id="delete-heading">Delete account</h2>
+      <p class="tool-muted">This permanently removes your profile, practice records, applications, study sheets, sessions and verification tokens. Export a copy first.</p>
+      <form id="delete-account-form">
+        <div id="delete-local-field">
+          <label for="delete-password">Confirm your password</label>
+          <input id="delete-password" type="password" autocomplete="current-password">
+        </div>
+        <div id="delete-google-field" hidden>
+          <label for="delete-confirm">Type <strong>delete my account</strong> to confirm</label>
+          <input id="delete-confirm" type="text" autocomplete="off">
+        </div>
+        <button type="submit" class="site-button danger-button" id="delete-account-button">Delete account permanently</button>
+        <p id="delete-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+  </div>
+</main>
+<dialog id="delete-dialog" aria-labelledby="delete-dialog-title">
+  <form id="delete-dialog-form">
+    <h2 id="delete-dialog-title">Delete this account?</h2>
+    <p>Every record in this workspace will be removed. This cannot be undone.</p>
+    <div class="dialog-actions"><div><button type="button" class="site-button" id="delete-cancel" autofocus>Keep my account</button> <button type="submit" class="site-button danger-button">Delete account</button></div></div>
+  </form>
+</dialog>
+<footer class="site-footer"><h2>DevTrack</h2><address><a href="index.html">Home</a></address></footer>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="blink/vector-store.js"></script>
+<script src="account.js"></script>
+</body>
+</html>

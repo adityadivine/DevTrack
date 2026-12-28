@@ -12,13 +12,16 @@ const labels = {
 	sheets: ["Study sheets", "Group existing practice problems into reusable plans."],
 	report: ["Weekly report", "Review the last seven days and see what is due next."],
 	assistant: ["Blink", "Find relevant records and get a prep plan based on your workspace."],
-	import: ["Import CSV", "Map your spreadsheet columns and review the results before saving."]
+	import: ["Import", "Import a CSV spreadsheet or restore a workspace JSON export."]
 };
 const endpoint = { practice: "/dsa", applications: "/applications" };
 let data;
+let workspaceChangedElsewhere = false;
+const workspaceToken = demo ? null : localStorage.getItem("token");
 let view = "overview";
 let editing;
 let previousFocus;
+let applicationLayout = "list";
 let toastTimer;
 const filters = {
 	practice: { query: "", status: "", difficulty: "", group: "tags" },
@@ -78,12 +81,13 @@ async function load() {
 			if (!stored) localStorage.setItem(demoKey, JSON.stringify(data));
 		} else {
 			const [practice, applications, sheets] = await Promise.all([
-				devtrackRequest(endpoint.practice, { authenticated: true }),
-				devtrackRequest(endpoint.applications, { authenticated: true }),
-				devtrackRequest("/sheets", { authenticated: true })
+				devtrackLoadCollection("practice"),
+				devtrackLoadCollection("applications"),
+				devtrackLoadCollection("sheets")
 			]);
 			data = { practice, applications, sheets };
 		}
+		workspaceChangedElsewhere = false;
 	} catch (error) {
 		$("load-error-message").textContent = "Could not load the workspace. " + error.message;
 		$("load-error").hidden = false;
@@ -276,6 +280,52 @@ function exportRecords(kind) {
 	announce("CSV download started for " + rows.length + (rows.length === 1 ? " entry." : " entries."));
 }
 
+async function exportWorkspace() {
+	const button = $("export-workspace");
+	button.disabled = true;
+	try {
+		if (!data) throw new Error("Load the workspace before exporting.");
+		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey))
+			: await devtrackRequest("/api/v1/account/export", { authenticated: true });
+		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
+		const records = demo
+			? Object.fromEntries(["practice", "applications", "sheets"].map(kind => [kind, snapshot[kind] ?? []]))
+			: snapshot.records;
+		const payload = { format: "devtrack-workspace", version: 1, exportedAt: snapshot.exportedAt ?? new Date().toISOString(), demo,
+			account: demo ? null : snapshot.account, records };
+		const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+		const link = element("a");
+		link.href = url;
+		link.download = "devtrack-workspace-" + calendarKey(offsetDate()) + ".json";
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		announce("Workspace export started. It contains your private notes and applications.");
+	} catch (error) { announce("Could not export the workspace. " + error.message); }
+	finally { button.disabled = false; }
+}
+
+async function exportCalendar() {
+	const button = $("export-calendar");
+	button.disabled = true;
+	try {
+		if (!data) throw new Error("Load the workspace before exporting.");
+		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey)) : Object.fromEntries(await Promise.all([
+			["practice", "practice"], ["applications", "applications"]
+		].map(async ([kind, collection]) => [kind, await devtrackLoadCollection(collection)])));
+		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
+		const calendar = DevTrackCalendar.build(snapshot, { demo });
+		if (!calendar.count) { announce("No dated reviews, follow-ups or interviews to export."); return; }
+		const url = URL.createObjectURL(new Blob([calendar.text], { type: "text/calendar;charset=utf-8" }));
+		const link = element("a");
+		link.href = url;
+		link.download = "devtrack-calendar-" + calendarKey(offsetDate()) + ".ics";
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		announce("Calendar export started with " + calendar.count + (calendar.count === 1 ? " event. " : " events. ") + "The file does not sync.");
+	} catch (error) { announce("Could not export the calendar. " + error.message); }
+	finally { button.disabled = false; }
+}
+
 function renderRecords() {
 	const current = filters[view];
 	const all = data?.[view] ?? [];
@@ -305,7 +355,24 @@ function renderRecords() {
 		row.append(name, badges, edit);
 		return row;
 	};
-	$("record-list").replaceChildren(...(group ? groupProblems(matching, group).map(([label, entries]) => {
+	const boardVisible = view === "applications" && applicationLayout === "board";
+	$("record-list").hidden = boardVisible;
+	$("application-board").hidden = !boardVisible;
+	$("application-list").setAttribute("aria-pressed", String(!boardVisible));
+	$("application-board-toggle").setAttribute("aria-pressed", String(boardVisible));
+	if (boardVisible) {
+		$("application-board").replaceChildren(...stages.map(stage => {
+			const column = element("section", "board-column");
+			const entries = matching.filter(item => item.status === stage);
+			const heading = element("h2", "", stage + " · " + entries.length);
+			const list = element("ul", "record-list");
+			list.setAttribute("aria-label", stage + " applications");
+			list.append(...entries.map(recordRow));
+			column.append(heading, list);
+			return column;
+		}));
+	} else $("application-board").replaceChildren();
+	$("record-list").replaceChildren(...(boardVisible ? [] : group ? groupProblems(matching, group).map(([label, entries]) => {
 		const container = element("li", "practice-group");
 		const heading = element("div", "group-heading");
 		const solved = entries.filter(item => entryState("practice", item) === "Solved").length;
@@ -388,6 +455,7 @@ function updateView() {
 	const hash = location.hash.slice(1);
 	const [route] = hash.split("/", 2);
 	view = Object.hasOwn(labels, route) ? route : "overview";
+	if (view !== "assistant") closeBlinkModels();
 	const tracker = Object.hasOwn(filters, view);
 	const [title, description] = labels[view];
 	$("page-title").textContent = title;
@@ -413,6 +481,7 @@ function updateView() {
 		$("difficulty-filter").value = filters[view].difficulty ?? "";
 		$("group-label").hidden = view !== "practice";
 		$("sort-label").hidden = view !== "applications";
+		$("application-layout").hidden = view !== "applications";
 		$("tracker-pipeline").hidden = view !== "applications";
 		$("group").value = filters.practice.group;
 		$("sort").value = filters.applications.sort;
@@ -530,6 +599,17 @@ function updateDataset(kind, changed, removeId) {
 	const next = { ...before, [kind]: updated };
 	if (demo) localStorage.setItem(demoKey, JSON.stringify(next));
 	data = next;
+	clearChangedWorkspaceVectors();
+	if (!demo) signalWorkspaceChange();
+}
+
+function clearChangedWorkspaceVectors() {
+	BlinkVectorStore.clearIfPresent().catch(() => announce("Could not clear Blink's cached vectors. Use Clear Blink vector data."));
+}
+
+function signalWorkspaceChange() {
+	try { localStorage.setItem("devtrack.workspace.changed", Date.now() + ":" + Math.random()); }
+	catch { /* Other tabs still verify current records before Blink presents results. */ }
 }
 
 async function saveEntry(payload) {
@@ -611,7 +691,8 @@ $("confirm-form").addEventListener("submit", async event => {
 	setWorking(form, true);
 	try {
 		if (!demo) await devtrackRequest(endpoint[kind] + "/" + encodeURIComponent(id), {
-			method: "DELETE", authenticated: true
+			method: "DELETE", authenticated: true,
+			...(Number.isSafeInteger(item.__v) && { body: { recordVersion: item.__v } })
 		});
 		updateDataset(kind, undefined, id);
 		confirmation.close();
@@ -634,20 +715,42 @@ document.querySelectorAll("[data-close]").forEach(button => {
 }));
 
 function init() {
-	if (!demo && !localStorage.getItem("token")) {
+	if (!demo && !localStorage.getItem("token") && !devtrackSameOrigin) {
 		location.replace("login.html");
 		return;
 	}
+	window.addEventListener("storage", event => {
+		if (!demo && event.key === "token" && event.newValue !== workspaceToken) {
+			closeBlinkModels();
+			data = undefined;
+			BlinkVectorStore.clear().catch(() => {}).finally(() => location.replace("login.html"));
+		}
+		if ((demo && event.key === demoKey) || (!demo && event.key === "devtrack.workspace.changed")) {
+			workspaceChangedElsewhere = true;
+			invalidateBlink();
+			clearChangedWorkspaceVectors();
+		}
+	});
 	const applyTheme = () => setTheme(localStorage.getItem("theme") ?? "dark");
 	applyTheme();
 	$("theme").addEventListener("click", () => {
 		localStorage.setItem("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 		applyTheme();
 	});
+	$("export-workspace").addEventListener("click", exportWorkspace);
+	$("export-calendar").addEventListener("click", exportCalendar);
 	$("demo-banner").hidden = !demo;
 	$("session-label").textContent = demo ? "Sign in" : "Sign out";
-	$("session").addEventListener("click", () => {
-		if (!demo) localStorage.removeItem("token");
+	$("session").addEventListener("click", async event => {
+		if (demo) return;
+		event.preventDefault();
+		closeBlinkModels();
+		data = undefined;
+		try { await devtrackRequest("/api/v1/auth/logout", { method: "POST", authenticated: true }); }
+		catch { /* The session may already be revoked or expired. */ }
+		try { await BlinkVectorStore.clear(); } catch { /* Storage may be unavailable. */ }
+		localStorage.removeItem("token");
+		location.assign("login.html");
 	});
 	$("today").dateTime = calendarKey(offsetDate());
 	$("today").textContent = new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -665,6 +768,8 @@ function init() {
 	});
 	$("window").addEventListener("change", () => { if (data) renderChart(); });
 	$("export-records").addEventListener("click", () => exportRecords(view));
+	$("application-list").addEventListener("click", () => { applicationLayout = "list"; renderRecords(); });
+	$("application-board-toggle").addEventListener("click", () => { applicationLayout = "board"; renderRecords(); });
 	$("agenda-scope").addEventListener("change", () => { if (data) renderOverview(); });
 	$("group").addEventListener("change", event => {
 		filters.practice.group = event.target.value;
