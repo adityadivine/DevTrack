@@ -302,6 +302,28 @@ async function exportWorkspace() {
 	finally { button.disabled = false; }
 }
 
+async function exportCalendar() {
+	const button = $("export-calendar");
+	button.disabled = true;
+	try {
+		if (!data) throw new Error("Load the workspace before exporting.");
+		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey)) : Object.fromEntries(await Promise.all([
+			["practice", "/dsa"], ["applications", "/applications"]
+		].map(async ([kind, route]) => [kind, await devtrackRequest(route, { authenticated: true })])));
+		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
+		const calendar = DevTrackCalendar.build(snapshot, { demo });
+		if (!calendar.count) { announce("No dated reviews, follow-ups or interviews to export."); return; }
+		const url = URL.createObjectURL(new Blob([calendar.text], { type: "text/calendar;charset=utf-8" }));
+		const link = element("a");
+		link.href = url;
+		link.download = "devtrack-calendar-" + calendarKey(offsetDate()) + ".ics";
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		announce("Calendar export started with " + calendar.count + (calendar.count === 1 ? " event. " : " events. ") + "The file does not sync.");
+	} catch (error) { announce("Could not export the calendar. " + error.message); }
+	finally { button.disabled = false; }
+}
+
 function renderRecords() {
 	const current = filters[view];
 	const all = data?.[view] ?? [];
@@ -695,6 +717,7 @@ function init() {
 		applyTheme();
 	});
 	$("export-workspace").addEventListener("click", exportWorkspace);
+	$("export-calendar").addEventListener("click", exportCalendar);
 	$("demo-banner").hidden = !demo;
 	$("session-label").textContent = demo ? "Sign in" : "Sign out";
 	$("session").addEventListener("click", async event => {

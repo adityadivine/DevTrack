@@ -77,6 +77,8 @@ DevTrack uses HTML, CSS, and browser JavaScript. Express serves the app and auth
 
 Use **Export workspace** in the sidebar to download your account profile, practice records, applications and study sheets as JSON. The file contains private notes and other workspace details; store it carefully. Demo exports contain only demo records. The export excludes credentials, and the profile and record collections are fetched separately, so concurrent edits may not appear as a single atomic snapshot. JSON re-import is not yet available.
 
+**Export calendar** downloads an `.ics` file with dated reviews, open-application follow-ups and interview rounds as all-day events. Event titles include problem and company names, so check the privacy settings of any calendar you import into. This is a snapshot, not a live sync; export again after dates change.
+
 See [PLAN.md](PLAN.md) for architecture decisions, verification results, and upcoming milestones such as session hardening, platform sync, and notifications. See [AGENTS.md](AGENTS.md) for repository conventions.
 
 ## Developer contact

@@ -34,6 +34,11 @@ test("Blink invalidates stale cross-tab results and saves demo retrospectives", 
 		await first.setViewportSize({ width: 390, height: 844 });
 		const url = `http://127.0.0.1:${server.address().port}/dashboard.html?demo=1#assistant`;
 		await first.goto(url);
+		const [calendarDownload] = await Promise.all([first.waitForEvent("download"), first.getByRole("button", { name: "Export calendar" }).click()]);
+		const calendarText = await fs.readFile(await calendarDownload.path(), "utf8");
+		assert.match(calendarText, /BEGIN:VCALENDAR/);
+		assert.match(calendarText, /UID:demo-/);
+		assert.doesNotMatch(calendarText, /DTSTART:.*T/);
 		const [download] = await Promise.all([first.waitForEvent("download"), first.getByRole("button", { name: "Export workspace" }).click()]);
 		const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
 		assert.equal(exported.format, "devtrack-workspace");
@@ -104,7 +109,7 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 	await api("/register", "POST", { ...other, name: "Other Test" });
 	const otherToken = (await api("/login", "POST", other)).token;
 	await api("/dsa", "POST", { problem: "Private other account", platform: "Manual", difficulty: "Easy" }, otherToken);
-	const practice = await api("/dsa", "POST", { problem: "Queue traversal", platform: "Manual", difficulty: "Easy", notes: "queue traversal" }, token);
+	const practice = await api("/dsa", "POST", { problem: "Queue traversal", platform: "Manual", difficulty: "Easy", notes: "queue traversal", reviewOn: "2030-01-02" }, token);
 	const application = await api("/applications", "POST", { company: "Example", role: "Engineer", status: "Interview" }, token);
 	await api("/applications/" + application._id, "PUT", { rounds: [
 		{ title: "Past screen", date: "2020-01-01", notes: "Existing notes", tasks: [], problemIds: [] }
@@ -116,6 +121,10 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		await context.addInitScript(value => localStorage.setItem("token", value), token);
 		const page = await context.newPage();
 		await page.goto(origin + "/dashboard.html#assistant");
+		const [calendarDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export calendar" }).click()]);
+		const calendarText = await fs.readFile(await calendarDownload.path(), "utf8");
+		assert.ok(calendarText.includes("Review: Queue traversal"));
+		assert.equal(calendarText.includes("Private other account"), false);
 		const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export workspace" }).click()]);
 		const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
 		assert.equal(exported.demo, false);

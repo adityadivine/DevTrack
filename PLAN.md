@@ -392,3 +392,7 @@ An initial MongoDB connection failure now initiates shutdown and exits with a no
 The retrospective browser regression now checks page overflow at 320, 390, 768 and 1440 px; it passed locally. This automated dimension check does not replace visual review or a screen-reader audit.
 
 Workspace JSON exports now include the authenticated account's name, email, provider and timestamps from an allowlisted profile endpoint, without password hashes or tokens. Browser and API tests checked account isolation and passed in a full 18-test run with disposable MongoDB. Export is still not an atomic snapshot; re-import, account deletion and complete data lifecycle controls remain open.
+
+Calendar export now creates a user-initiated `.ics` snapshot of dated reviews, open follow-ups and interview rounds as all-day events, with stable IDs and escaped, folded text. Unit tests cover dates, injection-shaped text, UTF-8 folding and missing IDs; a demo browser test verified download. It is not live sync or a reminder service, and imported calendars may expose event titles. Signed-in isolation and end-to-end calendar app compatibility still require verification.
+
+Follow-up: the signed-in browser test verified that a calendar download contains the owner's dated review and excludes another account's problem. All 20 tests passed with a disposable database and browser. Compatibility with external calendar applications remains unverified.
