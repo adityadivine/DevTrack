@@ -1,0 +1,63 @@
+@import url("workspace.css");
+
+body { min-height: 100vh; }
+.site-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px max(16px, calc((100% - 1100px) / 2));
+  border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.site-header nav, .site-brand, .site-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.site-header a { text-decoration: none; }
+.site-header nav a:hover { text-decoration: underline; }
+.site-brand { gap: 8px; font-size: 19px; font-weight: 730; letter-spacing: -.045em; }
+.site-brand span { background: var(--accent); color: var(--accent-ink); border-radius: 7px; padding: 3px 9px; }
+.site-header button, .password-line button { min-height: 44px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); padding: 6px 10px; }
+.site-header nav button { min-width: 44px; }
+.landing, .account-layout { width: min(1100px, calc(100% - 32px)); margin: auto; }
+.opening, .account-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(26px, 6vw, 96px); align-items: start; padding: clamp(35px, 10vw, 130px) 0 45px; }
+.opening > div > p, .account-layout > div > p { margin: 17px 0 23px; max-width: 43ch; color: var(--muted); font-size: 17px; }
+.site-button { display: inline-flex; align-items: center; justify-content: center; min-height: 45px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); padding: 9px 15px; font-weight: 670; text-decoration: none; }
+.site-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.site-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.product-preview, .account-panel { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.product-preview h2, .product-preview p { padding: 15px 18px; }
+.product-preview p { color: var(--muted); font-size: 13px; }
+.product-preview a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 18px; border-block-start: 1px solid var(--line); text-decoration: none; }
+.product-preview a:hover { background: var(--soft); }
+.product-preview small { display: block; color: var(--muted); }
+.account-layout { max-width: 900px; }
+.account-panel { padding: clamp(16px, 3vw, 27px); }
+.account-panel form { display: grid; gap: 8px; }
+.account-panel label { font-weight: 650; }
+.account-panel .divider, .account-panel > p { margin-top: 12px; color: var(--muted); }
+.account-panel .divider { margin-bottom: 12px; }
+.account-panel .error { color: var(--danger); }
+.account-panel .error:empty { display: none; }
+.account-panel [type="submit"] { margin-top: 8px; }
+.password-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+#password-hint { font-size: 13px; color: var(--muted); }
+@media (max-width: 690px) {
+  .opening, .account-layout { grid-template-columns: minmax(0, 1fr); gap: 25px; }
+  .site-header { gap: 8px; }
+  .site-header nav { gap: 9px; font-size: 13px; }
+}
+
+
+.opening { align-items: center; padding-bottom: clamp(44px, 8vw, 93px); }
+.opening h1 { font-size: clamp(40px, 6vw, 70px); line-height: 1.06; max-width: 13ch; }
+.opening > div > p { max-width: 38ch; }
+.product-preview { box-shadow: 0 16px 50px #00000028; }
+.preview-header, .preview-progress { padding: 17px 18px; }
+.preview-header { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.preview-header h2 { padding: 0; }
+.preview-header > span, .preview-progress span { font-size: 12px; color: var(--muted); }
+.preview-progress { border-top: 1px solid var(--line); }
+.preview-progress div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.preview-progress h3 { margin: 0; font-size: 14px; }
+.preview-progress progress { accent-color: var(--accent); width: 100%; height: 9px; margin-top: 10px; }
+.flow { border-top: 1px solid var(--line); padding: 24px 0 45px; }
+.flow h2 { margin-bottom: 14px; font-size: 25px; }
+.flow dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.flow dt { font-weight: 680; }
+.flow dd { color: var(--muted); margin-top: 5px; }
+@media (max-width: 690px) { .flow dl { grid-template-columns: 1fr; } }

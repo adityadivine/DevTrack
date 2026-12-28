@@ -6,7 +6,7 @@ const stages = ["Saved", "Applied", "OA", "Interview", "Offer", "Rejected", "Wit
 const closed = ["Rejected", "Withdrawn"];
 const difficulties = ["Easy", "Medium", "Hard"];
 const labels = {
-	overview: ["Overview", "Your practice, applications, and next steps."],
+	overview: ["Overview", ""],
 	practice: ["Practice", "Track problems, take notes, and schedule reviews."],
 	applications: ["Applications", "Manage your pipeline and stay on top of follow-ups."]
 };
@@ -16,7 +16,10 @@ let view = "overview";
 let editing;
 let previousFocus;
 let toastTimer;
-const filters = { practice: { query: "", status: "", difficulty: "" }, applications: { query: "", status: "" } };
+const filters = {
+	practice: { query: "", status: "", difficulty: "", group: "tags" },
+	applications: { query: "", status: "", sort: "follow-up" }
+};
 const editor = $("editor");
 const confirmation = $("confirm");
 const command = $("command");
@@ -28,58 +31,8 @@ function element(tag, className, content) {
 	return node;
 }
 
-function offsetDate(offset = 0) {
-	const date = new Date();
-	date.setHours(12, 0, 0, 0);
-	date.setDate(date.getDate() + offset);
-	return date;
-}
-
-function calendarKey(date) {
-	return Number.isFinite(+date) ? new Intl.DateTimeFormat("sv-SE", {
-		year: "numeric", month: "2-digit", day: "2-digit"
-	}).format(date) : "";
-}
-
 function shortDate(date) {
 	return new Date(date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function seedDemo() {
-	const problems = [
-		["Merge Intervals", "LeetCode", "Medium", "Solved", 0, "Intervals", 1],
-		["Number of Islands", "LeetCode", "Medium", "Solved", -1, "Graphs", -1],
-		["Valid Parentheses", "LeetCode", "Easy", "Solved", -1, "Stacks", 3],
-		["Course Schedule", "LeetCode", "Medium", "Attempted", -1, "Graphs", null],
-		["Binary Search", "LeetCode", "Easy", "Solved", -3, "Binary search", 0],
-		["Array Division", "CSES", "Medium", "Solved", -3, "Binary search", null],
-		["Two Sum", "LeetCode", "Easy", "Solved", -3, "Arrays", null],
-		["Distinct Numbers", "CSES", "Easy", "Solved", -5, "Sets", null],
-		["Longest Substring", "LeetCode", "Medium", "Solved", -6, "Sliding window", null],
-		["Traffic Lights", "CSES", "Hard", "Solved", -6, "Ordered sets", null]
-	];
-	const applications = [
-		["Northstar Labs", "Backend Engineer", "Interview", 0],
-		["Sable Systems", "Platform Engineer", "OA", 2],
-		["Fern Software", "Software Engineer", "Applied", 4],
-		["Juniper Computing", "Full Stack Engineer", "Applied", null],
-		["Fallow Studio", "Software Engineer Intern", "Saved", null],
-		["Alder Works", "Graduate Engineer", "Offer", null],
-		["Monograph Tools", "Backend Engineer", "Rejected", null]
-	];
-	return {
-		practice: problems.map(([problem, platform, difficulty, state, day, tag, review], index) => ({
-			_id: "sample-problem-" + index, problem, platform, difficulty, state, tags: [tag],
-			createdAt: offsetDate(day).toISOString(),
-			solvedAt: state === "Solved" ? offsetDate(day).toISOString() : null,
-			reviewOn: review === null ? "" : calendarKey(offsetDate(review))
-		})),
-		applications: applications.map(([company, role, status, followUp], index) => ({
-			_id: "sample-application-" + index, company, role, status,
-			createdAt: offsetDate(-index).toISOString(),
-			followUpOn: followUp === null ? "" : calendarKey(offsetDate(followUp))
-		}))
-	};
 }
 
 function announce(message) {
@@ -184,6 +137,7 @@ function actionRow(kind, item, subtitle, trailing, trailingClass = "badge") {
 	const button = element("button", "action-row");
 	const description = element("span");
 	button.type = "button";
+	button.dataset.entryId = entryId(item);
 	description.append(element("strong", "", entryTitle(kind, item)), element("small", "", subtitle));
 	button.append(description, element("span", trailingClass, trailing));
 	button.addEventListener("click", () => openEditor(kind, item));
@@ -208,7 +162,7 @@ function renderOverview() {
 		...open.map(item => ({ kind: "applications", item, date: item.followUpOn }))
 	].filter(task => task.date && task.date <= end).sort((a, b) => a.date.localeCompare(b.date));
 	const dueNow = due.filter(task => task.date <= today);
-	$("metric-solved").textContent = practice.filter(item => entryState("practice", item) === "Solved").length;
+	$("metric-solved").textContent = practice.filter(item => entryState("practice", item) === "Solved").length + " / " + practice.length;
 	$("metric-solved-detail").textContent = problemDays(practice, 7).reduce((sum, day) => sum + day.count, 0) + " in the last 7 days";
 	$("metric-open").textContent = open.length;
 	$("metric-open-detail").textContent = open.filter(item => item.status === "Interview").length + " at interview stage";
@@ -216,32 +170,60 @@ function renderOverview() {
 	$("metric-due-detail").textContent = dueNow.filter(task => task.date < today).length + " overdue";
 	renderChart();
 
-	$("agenda").replaceChildren(...due.map(({ kind, item, date }) => actionRow(
+	const scope = document.querySelector('input[name="agenda-scope"]:checked').value;
+	const scoped = due.filter(task => scope === "today" ? task.date === today
+		: scope === "overdue" ? task.date < today : task.date > today);
+	$("agenda-title").textContent = { today: "Today", overdue: "Overdue", upcoming: "Next 7 days" }[scope];
+	$("agenda").replaceChildren(...scoped.map(({ kind, item, date }) => actionRow(
 		kind, item, kind === "practice" ? "Review problem" : "Follow up · " + item.role,
 		formatActionDate(date, today), "action-date" + (date < today ? " overdue" : "")
 	)));
-	$("agenda-empty").hidden = due.length > 0;
-	$("agenda-empty").textContent = "Set a review or follow-up date to see it here.";
+	$("agenda-empty").hidden = scoped.length > 0;
+	$("agenda-empty").textContent = due.length ? "No actions in this date range." : "Set a review or follow-up date to see it here.";
+	renderPipeline("pipeline", applications);
+}
 
-	$("pipeline").replaceChildren(...stages.map(stage => {
+function renderPipeline(target, applications) {
+	const tracker = target === "tracker-pipeline";
+	const current = filters.applications;
+	const counts = new Map(stages.map(stage => [stage, 0]));
+	for (const item of applications) counts.set(item.status, (counts.get(item.status) ?? 0) + 1);
+	$(target).replaceChildren(...(tracker ? ["", ...stages] : stages).map(stage => {
 		const item = element("li");
 		const button = element("button", "pipeline-tile");
-		const count = applications.filter(application => application.status === stage).length;
+		const label = stage || "All";
+		const count = stage ? counts.get(stage) : applications.length;
 		button.type = "button";
-		button.append(element("strong", "", count), element("span", "", stage));
-		button.setAttribute("aria-label", stage + ": " + count + " applications");
+		button.append(element("strong", "", count), element("span", "", label));
+		button.setAttribute("aria-label", label + ": " + count + " applications");
+		button.dataset.stage = stage;
+		if (tracker) button.setAttribute("aria-pressed", String(stage === current.status));
 		button.addEventListener("click", () => {
-			filters.applications = { query: "", status: stage };
-			location.hash = "applications";
+			current.status = stage;
+			if (tracker) {
+				$("filter").value = stage;
+				renderRecords();
+				[...$(target).querySelectorAll("button")].find(node => node.dataset.stage === stage)?.focus();
+			} else {
+				current.query = "";
+				location.hash = "applications";
+			}
 		});
 		item.append(button);
 		return item;
 	}));
-	$("recent").replaceChildren(...practice.slice(0, 3).map(item =>
-		actionRow("practice", item, item.platform + " · " + item.difficulty, entryState("practice", item))
-	));
-	$("recent-empty").hidden = practice.length > 0;
-	$("recent-empty").textContent = "Log your first problem to start tracking practice.";
+}
+
+function groupProblems(items, mode) {
+	const groups = new Map();
+	for (const item of items) {
+		const keys = mode === "platform" ? [item.platform] : [...new Set(item.tags ?? [])];
+		for (const key of keys.length ? keys : ["Untagged"]) {
+			if (!groups.has(key)) groups.set(key, []);
+			groups.get(key).push(item);
+		}
+	}
+	return [...groups].sort(([left], [right]) => left.localeCompare(right));
 }
 
 function renderRecords() {
@@ -253,18 +235,24 @@ function renderRecords() {
 			&& (!current.difficulty || current.difficulty === item.difficulty)
 			&& searchable.some(value => value?.toLowerCase().includes(current.query) || !current.query);
 	});
-	$("record-count").textContent = data ? matching.length + " of " + all.length + " entries" : "";
-	$("record-list").replaceChildren(...matching.map(item => {
-		const row = element("li");
+	const group = current.group && current.group !== "none" ? current.group : "";
+	const groupedByTag = group === "tags" && matching.some(item => (item.tags ?? []).length > 1);
+	$("record-count").textContent = data ? matching.length + " of " + all.length + " entries"
+		+ (groupedByTag ? " · A problem can appear under multiple tags." : "") : "";
+	if (view === "applications" && data) renderPipeline("tracker-pipeline", all);
+	if (current.sort === "follow-up") matching.sort((a, b) =>
+		(a.followUpOn || "9999").localeCompare(b.followUpOn || "9999"));
+	const recordRow = item => {
+		const row = element("li", "record-row");
 		const name = element("div", "record-name");
 		const kind = view;
 		const date = entryDate(kind, item);
 		const details = kind === "practice" ? [item.platform, ...(item.tags ?? [])] : [item.role];
-		if (date) details.push((kind === "practice" ? "Review " : "Follow-up ") + shortDate(date));
 		name.append(element("strong", "", entryTitle(kind, item)), element("small", "", details.join(" · ")));
 		const badges = element("div", "badges");
 		badges.append(element("span", "badge", entryState(kind, item)));
 		if (item.difficulty) badges.append(element("span", "badge", item.difficulty));
+		if (date) badges.append(element("span", "record-date", (kind === "practice" ? "Review " : "Follow-up ") + shortDate(date)));
 		const edit = element("button", "button", "Edit");
 		edit.type = "button";
 		edit.setAttribute("aria-label", "Edit " + entryTitle(kind, item));
@@ -272,7 +260,17 @@ function renderRecords() {
 		edit.addEventListener("click", () => openEditor(kind, item));
 		row.append(name, badges, edit);
 		return row;
-	}));
+	};
+	$("record-list").replaceChildren(...(group ? groupProblems(matching, group).map(([label, entries]) => {
+		const container = element("li", "practice-group");
+		const heading = element("div", "group-heading");
+		const solved = entries.filter(item => entryState("practice", item) === "Solved").length;
+		heading.append(element("h2", "", label), element("span", "", solved + " / " + entries.length + " solved"));
+		const list = element("ul", "record-list");
+		list.append(...entries.map(recordRow));
+		container.append(heading, list);
+		return container;
+	}) : matching.map(recordRow)));
 	$("records-empty").hidden = matching.length > 0;
 	$("records-empty").textContent = !data
 		? ($("load-error").hidden ? "Loading entries…" : "Entries are unavailable.")
@@ -335,6 +333,8 @@ function openCommand() {
 function render() {
 	$("add-problem").disabled = !data;
 	$("add-application").disabled = !data;
+	$("overview-loading").hidden = Boolean(data) || !$("load-error").hidden;
+	$("overview-content").hidden = !data;
 	if (view === "overview" && data) renderOverview();
 	if (view !== "overview") renderRecords();
 }
@@ -345,6 +345,7 @@ function updateView() {
 	const [title, description] = labels[view];
 	$("page-title").textContent = title;
 	$("page-description").textContent = description;
+	$("page-description").hidden = !description;
 	$("crumb").textContent = title;
 	document.title = title + " · DevTrack";
 	$("overview").hidden = view !== "overview";
@@ -362,6 +363,11 @@ function updateView() {
 		$("filter").value = filters[view].status;
 		$("difficulty-filter").hidden = view !== "practice";
 		$("difficulty-filter").value = filters[view].difficulty ?? "";
+		$("group-label").hidden = view !== "practice";
+		$("sort-label").hidden = view !== "applications";
+		$("tracker-pipeline").hidden = view !== "applications";
+		$("group").value = filters.practice.group;
+		$("sort").value = filters.applications.sort;
 	}
 	render();
 }
@@ -545,10 +551,8 @@ function init() {
 		location.replace("login.html");
 		return;
 	}
-	const systemTheme = matchMedia("(prefers-color-scheme: dark)");
-	const applyTheme = () => setTheme(localStorage.getItem("theme") ?? (systemTheme.matches ? "dark" : "light"));
+	const applyTheme = () => setTheme(localStorage.getItem("theme") ?? "dark");
 	applyTheme();
-	systemTheme.addEventListener("change", applyTheme);
 	$("theme").addEventListener("click", () => {
 		localStorage.setItem("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 		applyTheme();
@@ -573,6 +577,15 @@ function init() {
 		}
 	});
 	$("window").addEventListener("change", () => { if (data) renderChart(); });
+	$("agenda-scope").addEventListener("change", () => { if (data) renderOverview(); });
+	$("group").addEventListener("change", event => {
+		filters.practice.group = event.target.value;
+		renderRecords();
+	});
+	$("sort").addEventListener("change", event => {
+		filters.applications.sort = event.target.value;
+		renderRecords();
+	});
 	$("search").addEventListener("input", event => {
 		filters[view].query = event.target.value.trim().toLowerCase();
 		renderRecords();

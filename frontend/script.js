@@ -21,6 +21,7 @@ if (authForm) {
 		button.addEventListener("click", () => {
 			const showing = input.type === "password";
 			input.type = showing ? "text" : "password";
+			button.textContent = showing ? "Hide" : "Show";
 			button.setAttribute("aria-label", showing ? "Hide password" : "Show password");
 		});
 	}
@@ -85,18 +86,18 @@ if (authForm) {
 }
 
 const themeButton = document.getElementById("theme-toggle");
-const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+
 function applyTheme() {
-	const theme = localStorage.getItem("theme") ?? (systemTheme.matches ? "dark" : "light");
-	document.body.classList.toggle("dark", theme === "dark");
+	const theme = localStorage.getItem("theme") ?? "dark";
+	document.documentElement.dataset.theme = theme;
 	if (themeButton) {
 		themeButton.textContent = theme === "dark" ? "☼" : "◐";
 		themeButton.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
 	}
 }
 applyTheme();
-systemTheme.addEventListener("change", applyTheme);
+
 themeButton?.addEventListener("click", () => {
-	localStorage.setItem("theme", document.body.classList.contains("dark") ? "light" : "dark");
+	localStorage.setItem("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 	applyTheme();
 });

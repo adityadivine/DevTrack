@@ -297,3 +297,51 @@ Every slice needs a real UI or API entry point, field validation, ownership, nor
 ### Browser verification
 
 Headless Edge verified the public demo entry point, demo persistence on reload, practice create/edit/delete, application create, dashboard totals and activity range, filters and note search, Ctrl+K, dialog focus return, theme switching, signed-in application persistence, recovery after a simulated failed request, and sign-out. Desktop was checked at 1440 px and touch layouts at 390 px and 320 px. Screenshots were reviewed on desktop and mobile. Hosted CI, Google OAuth, screen-reader review and measured production performance are pending.
+
+### Taste Skill design pass
+
+Added the upstream design and copywriting skills under skills/ and linked them in AGENTS.md. Simplified the homepage, the account forms and dashboard copy, and reused the workspace fonts and surface colors across all four pages. Edge smoke tests passed at 320, 390 and 1440 pixels, including opening the demo from the homepage, showing and hiding a password, and retaining the theme across pages. This pass did not repeat live account or Google sign-in verification.
+
+## Redesign proposal — takeUforward reference
+
+### What to borrow
+
+The takeUforward homepage makes interview preparation the product story. It walks through choosing goals, turning them into a schedule, doing a daily session, and seeing weekly progress. The working examples explain how the product fits into a routine. DevTrack should tell the same kind of story through its own action queue, practice log and application pipeline. [takeUforward homepage](https://takeuforward.org/)
+
+The A2Z sheet puts progress beside the work. Its top summary shows solved counts, then each topic has its own denominator and completion count. The grouped navigation makes it clear where to find the next task. Use that hierarchy for DevTrack topic groups and review lists. Keep the layouts, copy and illustrations original. [A2Z DSA sheet](https://takeuforward.org/prep-hub/strivers-a2z-dsa-sheet) · [Official sheet preview](https://static.takeuforward.org/content/sheet.png)
+
+### What to change in DevTrack
+
+The green repeats across navigation, selected states, chart bars, buttons, icons and summary surfaces. The landing page shows links where it could show the product, and the dashboard gives counts more prominence than next actions. Change the color system and put an actionable preparation queue at the center of the layout.
+
+| Element | Proposed design |
+| --- | --- |
+| Dark foundation | Canvas #101113, navigation #131518, surface #191B1F, raised surface #202329, border #353942, primary text #F2F4F7, secondary text #AFB5C0 |
+| Accent | Warm orange #FF9254 for the main action, active selection and selected chart series. Use dark lettering on filled orange. Avoid orange panels and accent gradients |
+| Light theme | Canvas #F7F8FA, surface #FFFFFF, ink #1B1D23, muted text #555D69, border #D9DDE4. Use a deeper burnt orange for text or selectable controls requiring contrast |
+| Semantic colors | Give completed, upcoming, and overdue distinct text labels. Reserve muted status tints for chips and dots. Use hue only as a supplemental cue |
+| Typography | Keep the bundled Public Sans during the first pass. Use 30–36 px for dashboard headings, 18–20 px for sections, and 14–15 px for controls and rows. Reserve large type for the public headline |
+| Layout | Use an 8 px spacing rhythm, 44–48 px comfortable interactive rows, moderate rounding, thin dividers, and limited elevations. Use a 224 px rail on desktop and direct navigation on mobile |
+
+### Screen plans
+
+1. **Homepage.** Lead with coding practice and interview preparation. Make Try the demo the primary CTA. Replace the generic directory panel with a product view showing a real demo task and progress. Below it, explain the preparation loop through linked practice, revision and application examples. Show real controls and use the existing demo storage. Keep course planning and AI claims off the page until those features ship.
+2. **Overview.** Put Today at the top of the content area. List due reviews and follow-ups by urgency, with a next action in each row. Show overdue, today and upcoming as labeled scopes. Place a practice-progress strip alongside the queue on desktop and below it on mobile. Move the chart below these daily decisions. Keep application-stage counts compact and linked to their filtered view.
+3. **Practice.** Replace the flat log with a searchable list that can group records by tag or platform. Show solved versus total at the group level and keep difficulty, status and due date visible. Expose a direct review/edit action. Keep a flat view for users with their own tags. Add original study sheets in a separate milestone with licensed links and shared progress across collections.
+4. **Applications.** Put stage counts beside the stage filters. Prioritize company, role and next follow-up in each row. Keep chronological follow-up sorting and mobile-friendly edit controls. A board and interview timeline follow after stage history and date semantics are implemented.
+5. **Sign in and registration.** Match the new navigation and surface tokens. Use one form at a readable width, keep email and Google sign-in where configured, show actionable errors beside the form, and confirm keyboard focus behavior.
+6. **Future planning and AI.** A study planner can ask for a target role and weekly availability, then turn owned practice items into a schedule. AI hints can appear within the selected problem or interview after source permissions and citations ship. Leave current navigation limited to working destinations.
+
+### Delivery order
+
+- [x] **First pass — visual reset.** Extract common light/dark tokens used by both frontend/site.css and frontend/workspace.css. Replace decorative green across buttons, rail, focus, chart and empty states. Capture desktop and mobile references before implementing screen layouts.
+- [x] **Second pass — overview and landing.** Reorder the overview around Today and wire the public product view to real demo records. Implement empty, loading and retry states before styling the populated view.
+- [x] **Third pass — tracker density.** Introduce grouped practice, counted application filters and next-action sorting using existing fields. Define how multi-tag records count and label grouped totals to prevent double counting. Preserve search, CRUD, deep links, theme persistence and keyboard controls.
+- [ ] **Fourth pass — workflow expansion.** Add original roadmaps after canonical problem identity and review history. Add timeline and board after stage events. Keep this milestone independent of the restyle.
+- [ ] **Acceptance.** Compare screenshots at 320, 390, 768, 1024 and 1440 px in light and dark. Verify no horizontal page scrolling, readable status labels, visible keyboard focus, responsive tables, 4.5:1 contrast for normal text, and reduced-motion behavior. Walk homepage → demo → review/edit → application follow-up, then repeat core actions on a signed-in account and confirm counts reconcile with filtered records.
+
+### Redesign implementation and verification
+
+The charcoal theme is the default across the homepage, accounts and workspace. The appearance switch still saves the user's selection. The homepage's sample queue and progress come from the same fixture as the interactive demo. The dashboard provides date scopes, grouped practice counts, and application stage filters with follow-up sorting. No database migration was needed for the redesign.
+
+Headless Edge verified six views at 320, 390, 768, 1024 and 1440 pixels in both themes, with no page-width overflow. The browser flow covered the homepage demo link, date scopes, group and stage filters, and keyboard focus return after an edit. With disposable MongoDB, registration, email sign-in, application creation and persistence after reload passed. Full accessibility auditing and the separate roadmap, revision engine and application timeline milestone remain open.

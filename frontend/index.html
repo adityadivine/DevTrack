@@ -1,56 +1,43 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DevTrack | Your developer workspace</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="product.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coding practice and job applications · DevTrack</title>
+  <link rel="stylesheet" href="workspace-font/font.css">
+  <link rel="stylesheet" href="site.css">
+
 </head>
 <body>
-  <header class="navbar">
-    <div class="nav-container">
-      <a class="logo" href="index.html"><span class="brand-mark">D</span>devtrack<span class="brand-period">.</span></a>
-      <nav class="nav-links">
-        <a class="nav-item active" href="index.html">Product</a>
-        <a class="nav-item" href="#features">Features</a>
-        <button id="theme-toggle" class="nav-btn" type="button" aria-label="Toggle dark mode">◐</button>
-        <a class="nav-cta" href="login.html">Sign in</a>
-      </nav>
+<header class="site-header"><a class="site-brand" href="index.html"><span aria-hidden="true">D</span>DevTrack</a><nav aria-label="Site"><a href="dashboard.html?demo=1">Demo</a><a href="login.html">Sign in</a><button id="theme-toggle" type="button" aria-label="Change appearance">◐</button></nav></header>
+<main class="landing">
+  <section class="opening">
+    <div>
+      <h1>Prepare for your next technical interview.</h1>
+      <p>See what to practise today, revisit problems on schedule, and stay on top of the roles you’ve applied for.</p>
+      <div class="site-actions"><a class="site-button primary" href="dashboard.html?demo=1">Try the demo</a><a class="site-button" href="register.html">Create account</a></div>
     </div>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="hero-content">
-        <p class="eyebrow">A WORKSPACE FOR WHAT’S NEXT</p>
-        <h1>Your developer journey, in focus<span class="heading-period">.</span></h1>
-        <p>Build your problem-solving habit. Keep every career opportunity moving. One simple workspace, made for the long game.</p>
-        <a href="register.html" class="cta-btn">Build your workspace <span>→</span></a> <a href="dashboard.html?demo=1" class="cta-btn">Try the live demo</a>
+    <section class="product-preview" aria-labelledby="preview-heading" hidden>
+      <header class="preview-header"><h2 id="preview-heading">Today</h2><span>Sample workspace</span></header>
+      <div id="preview-tasks"></div>
+      <div class="preview-progress">
+        <div><h3>Practice progress</h3><span id="preview-count"></span></div>
+        <progress id="preview-bar" aria-label="Sample problems solved"></progress>
       </div>
     </section>
-
-    <section class="features product-features" id="features">
-      <div class="section-heading"><div><p class="eyebrow">LESS SCATTER. MORE SIGNAL.</p><h2>Make your effort visible.</h2></div><a class="feature-login-link" href="login.html">Already have an account? Sign in <span>→</span></a></div>
-      <div class="features-grid">
-        <article class="feature-card"><span class="feature-index">01 / PRACTICE</span><h3>Keep a problem log</h3><p>Remember what you solved, where you solved it, and how challenging it was.</p><span class="feature-symbol">⌘</span></article>
-        <article class="feature-card"><span class="feature-index">02 / CAREER</span><h3>Move applications forward</h3><p>See each opportunity and its stage without hunting through old notes.</p><span class="feature-symbol coral-symbol">↗</span></article>
-        <article class="feature-card"><span class="feature-index">03 / MOMENTUM</span><h3>Notice your progress</h3><p>Small, consistent steps become easier to recognize and repeat.</p><span class="feature-symbol">✳</span></article>
-      </div>
-    </section>
-
-    <section class="product-note" id="about">
-      <span class="note-mark">D</span><div><p class="eyebrow">MADE FOR THE PROCESS</p><h2>Show up today. Thank yourself later.</h2><p>DevTrack brings practice and career planning together, so your next step is always easy to find.</p></div><a href="register.html" class="note-link" aria-label="Create your account">→</a>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <p>© 2026 DevTrack <span>•</span> A little progress, consistently.</p>
-  </footer>
+  </section>
+  <section class="flow" aria-labelledby="flow-heading">
+    <h2 id="flow-heading">From practice to interview</h2>
+    <dl>
+      <div><dt><a href="dashboard.html?demo=1#practice">Build your problem log</a></dt><dd>Group problems by tag or platform and keep notes on the approaches you tried.</dd></div>
+      <div><dt><a href="dashboard.html?demo=1#overview">Revisit a problem</a></dt><dd>Choose a review date and find it in your queue when it’s due.</dd></div>
+      <div><dt><a href="dashboard.html?demo=1#applications">Follow up on a role</a></dt><dd>Track each application’s stage and see which companies to follow up with next.</dd></div>
+    </dl>
+  </section>
+</main>
 
   <script src="script.js"></script>
+  <script src="demo-data.js"></script>
+  <script src="site-preview.js"></script>
 </body>
 </html>
