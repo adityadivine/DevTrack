@@ -671,7 +671,8 @@ $("confirm-form").addEventListener("submit", async event => {
 	setWorking(form, true);
 	try {
 		if (!demo) await devtrackRequest(endpoint[kind] + "/" + encodeURIComponent(id), {
-			method: "DELETE", authenticated: true
+			method: "DELETE", authenticated: true,
+			...(Number.isSafeInteger(item.__v) && { body: { recordVersion: item.__v } })
 		});
 		updateDataset(kind, undefined, id);
 		confirmation.close();

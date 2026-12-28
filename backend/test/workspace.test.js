@@ -57,6 +57,8 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	assert.ok(Date.parse(solved.solvedAt));
 	await request("/dsa/" + problem._id, { method: "PUT", token: owner, expected: 409,
 		body: { notes: "Stale edit", recordVersion: problem.__v } });
+	await request("/dsa/" + problem._id, { method: "DELETE", token: owner, expected: 409,
+		body: { recordVersion: problem.__v } });
 	await request("/dsa/" + problem._id, { method: "PUT", token: owner, expected: 400,
 		body: { notes: "Invalid version", recordVersion: "0" } });
 	const revised = await request("/dsa/" + problem.id, { method: "PUT", token: owner, body: { reviewOn: "" } });
@@ -87,13 +89,15 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	});
 	await request("/applications/" + application._id, { method: "PUT", token: owner, expected: 409,
 		body: { notes: "Stale edit", recordVersion: application.__v } });
+	await request("/applications/" + application._id, { method: "DELETE", token: owner, expected: 409,
+		body: { recordVersion: application.__v } });
 	assert.equal(advanced.status, "Interview");
 	assert.equal(advanced.followUpOn, "2030-03-01");
 	assert.equal(advanced.notes, "Send portfolio");
 
 	await request("/applications/" + application._id, { method: "DELETE", token: owner });
 	await request("/dsa/" + problem._id, { method: "DELETE", token: owner });
-	await request("/dsa/" + legacy._id, { method: "DELETE", token: owner });
+	await request("/dsa/" + legacy._id, { method: "DELETE", token: owner, body: { recordVersion: legacy.__v } });
 	assert.deepEqual(await request("/applications", { token: owner }), []);
 	assert.deepEqual(await request("/dsa", { token: owner }), []);
 });
@@ -159,6 +163,8 @@ test("interview links and sheets are owner scoped, and reviews and timeline pers
 	assert.equal(editedSheet.__v, sheet.__v + 1);
 	await request("/sheets/" + sheet._id, { method: "PUT", token: owner, expected: 409,
 		body: { title: "Stale sheet", problemIds: [problem._id], recordVersion: sheet.__v } });
+	await request("/sheets/" + sheet._id, { method: "DELETE", token: owner, expected: 409,
+		body: { recordVersion: sheet.__v } });
 	const legacyEdit = await request("/sheets/" + sheet._id, { method: "PUT", token: owner,
 		body: { title: "Legacy client edit", problemIds: [problem._id] } });
 	assert.equal(legacyEdit.__v, editedSheet.__v + 1);

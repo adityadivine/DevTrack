@@ -329,6 +329,24 @@ function resolveLegacyId(Model) {
 	};
 }
 
+function deleteOwnedRecord(Model, label) {
+	return async (req, res, next) => {
+		try {
+			const filter = entryFilter(req);
+			const hasVersion = req.body && Object.hasOwn(req.body, "recordVersion");
+			if (hasVersion) {
+				const version = req.body.recordVersion;
+				if (!Number.isSafeInteger(version) || version < 0) return res.status(400).json({ error: "Invalid record version" });
+				Object.assign(filter, version === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: version });
+			}
+			const deleted = await Model.findOneAndDelete(filter);
+			if (deleted) return res.json({ message: "Deleted" });
+			if (hasVersion && await Model.exists(entryFilter(req))) return res.status(409).json({ error: label + " changed. Reload before deleting." });
+			return res.status(404).json({ error: label + " not found" });
+		} catch (error) { return next(error); }
+	};
+}
+
 function copyFields(source, fields) {
 	if (!source || typeof source !== "object" || Array.isArray(source)) {
 		throw new TypeError("Expected a JSON object");
@@ -404,11 +422,7 @@ app.post("/dsa", authMiddleware, async (req, res) => {
 	}
 });
 
-app.delete("/dsa/:id", authMiddleware, resolveLegacyId(DSA), async (req, res) => {
-	const deleted = await DSA.findOneAndDelete(entryFilter(req));
-	if (!deleted) return res.status(404).json({ error: "DSA entry not found" });
-	res.json({ message: "Deleted" });
-});
+app.delete("/dsa/:id", authMiddleware, resolveLegacyId(DSA), deleteOwnedRecord(DSA, "Problem"));
 
 app.put("/dsa/:id", authMiddleware, resolveLegacyId(DSA), async (req, res) => {
 	try {
@@ -462,11 +476,7 @@ app.post("/applications", authMiddleware, async (req, res) => {
 	}
 });
 
-app.delete("/applications/:id", authMiddleware, resolveLegacyId(Application), async (req, res) => {
-	const deleted = await Application.findOneAndDelete(entryFilter(req));
-	if (!deleted) return res.status(404).json({ error: "Application not found" });
-	res.json({ message: "Deleted" });
-});
+app.delete("/applications/:id", authMiddleware, resolveLegacyId(Application), deleteOwnedRecord(Application, "Application"));
 
 app.put("/applications/:id", authMiddleware, resolveLegacyId(Application), async (req, res) => {
 	try {
@@ -527,11 +537,7 @@ app.put("/sheets/:id", authMiddleware, async (req, res) => {
 	}
 });
 
-app.delete("/sheets/:id", authMiddleware, async (req, res) => {
-	const sheet = await Sheet.findOneAndDelete(entryFilter(req));
-	if (!sheet) return res.status(404).json({ error: "Study sheet not found." });
-	res.json({ message: "Deleted" });
-});
+app.delete("/sheets/:id", authMiddleware, deleteOwnedRecord(Sheet, "Study sheet"));
 
 app.use((req, res) => {
 	res.status(404).json({ error: "Route not found" });

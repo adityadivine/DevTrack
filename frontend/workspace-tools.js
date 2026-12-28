@@ -306,7 +306,8 @@ function workspaceSheets() {
 			if (!window.confirm("Delete “" + sheet.title + "”? Its practice problems will stay in your log.")) return;
 			remove.disabled = true;
 			try {
-				if (!demo) await devtrackRequest("/sheets/" + sheet._id, { method: "DELETE", authenticated: true });
+				if (!demo) await devtrackRequest("/sheets/" + sheet._id, { method: "DELETE", authenticated: true,
+					body: { recordVersion: Number.isSafeInteger(sheet.__v) ? sheet.__v : 0 } });
 				saveSheets(sheets.filter(item => item._id !== sheet._id));
 				renderWorkspaceTool();
 				announce("Study sheet deleted.");
