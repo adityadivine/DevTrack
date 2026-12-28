@@ -28,6 +28,7 @@ mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
 	.catch(err => {
 		console.error("MongoDB connection failed:", err.name);
 		process.exitCode = 1;
+		shutdown();
 	});
 
 // ===================== SCHEMAS =====================
