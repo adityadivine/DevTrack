@@ -86,6 +86,7 @@
           <div class="tracker-options">
             <label id="group-label">Group by <select id="group"><option value="none">None</option><option value="tags">Tag</option><option value="platform">Platform</option></select></label>
             <label id="sort-label" hidden>Sort by <select id="sort"><option value="recent">Recently added</option><option value="follow-up">Next follow-up</option></select></label>
+            <button class="button" type="button" id="export-records" disabled>Export filtered CSV</button>
           </div>
           <p id="record-count" class="record-count" role="status"></p>
           <ul id="record-list" class="record-list"></ul>
@@ -98,6 +99,7 @@
     <form id="entry-form">
       <div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" class="button icon-button" data-close aria-label="Close editor">×</button></div>
       <div id="fields" class="fields"></div>
+      <div id="date-actions" class="date-actions" hidden></div>
       <p id="form-error" class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" class="button danger" id="delete-entry" hidden>Delete</button>

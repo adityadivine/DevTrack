@@ -345,3 +345,14 @@ The green repeats across navigation, selected states, chart bars, buttons, icons
 The charcoal theme is the default across the homepage, accounts and workspace. The appearance switch still saves the user's selection. The homepage's sample queue and progress come from the same fixture as the interactive demo. The dashboard provides date scopes, grouped practice counts, and application stage filters with follow-up sorting. No database migration was needed for the redesign.
 
 Headless Edge verified six views at 320, 390, 768, 1024 and 1440 pixels in both themes, with no page-width overflow. The browser flow covered the homepage demo link, date scopes, group and stage filters, and keyboard focus return after an edit. With disposable MongoDB, registration, email sign-in, application creation and persistence after reload passed. Full accessibility auditing and the separate roadmap, revision engine and application timeline milestone remain open.
+
+### Homepage, motion and tracker follow-up
+
+- [x] Remove the orange top border on the agenda and the orange side stripe in navigation. Use neutral outlines and selected surfaces, with orange reserved for filled primary controls, text and progress.
+- [x] Expand the homepage with an interactive sample workspace, a review and follow-up walkthrough, a description of saved data and useful answers about the demo and accounts. Each section should explain or demonstrate a distinct task.
+- [x] Add staged hero and sample entry, scroll reveals, tab transitions, animated progress, feedback on controls, dialog entry and confirmation motion. Keep neutral states readable without animation and respect reduced-motion preferences.
+- [x] Add quick actions to the existing agenda. After a review, choose a new date one, three or seven days from today. After a follow-up, clear the current reminder with confirmation. Both actions use the existing entry fields and update the visible queue after the save.
+- [x] Add per-tracker CSV exports for the active filter results. Export one row per record regardless of grouping. Include the visible filter scope, preserve text and multiline notes, and protect formula-like values when opened in a spreadsheet.
+- [x] Verify the live demo, both themes, narrow screens, reduced motion, agenda saves and persistence, and exported CSV. Record results and any open limitations below.
+
+Edge verified the sample-view switch, FAQ, neutral agenda and selected navigation edges, saved review dates and cleared follow-ups, and CSV downloads from both filtered trackers. A problem under two tags exported once. The CSV preserved quoted and multiline notes and protected a formula-like cell. Both themes fit at 320, 390, 768 and 1440 pixels. Reduced motion disabled the hero and progress animations. An account-backed review date persisted in disposable MongoDB. Review shortcuts update the next date using the existing record and do not add review history.

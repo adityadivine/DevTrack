@@ -11,6 +11,7 @@
   --brand-accent: #ff9254;
   --chart-base: #707986;
   --danger: #ffafa5;
+  --focus: #b2c9ed;
   --rail: #131518;
   --rail-text: #f2f4f7;
   --rail-hover: #24272d;
@@ -27,4 +28,5 @@
   --accent-ink: #ffffff;
   --chart-base: #78838f;
   --danger: #902d26;
+  --focus: #325788;
 }

@@ -226,22 +226,53 @@ function groupProblems(items, mode) {
 	return [...groups].sort(([left], [right]) => left.localeCompare(right));
 }
 
-function renderRecords() {
-	const current = filters[view];
-	const all = data?.[view] ?? [];
-	const matching = all.filter(item => {
+function filteredRecords(kind) {
+	const current = filters[kind];
+	const matching = (data?.[kind] ?? []).filter(item => {
 		const searchable = [item.problem, item.platform, item.company, item.role, item.notes, ...(item.tags ?? [])];
-		return (!current.status || current.status === entryState(view, item))
+		return (!current.status || current.status === entryState(kind, item))
 			&& (!current.difficulty || current.difficulty === item.difficulty)
 			&& searchable.some(value => value?.toLowerCase().includes(current.query) || !current.query);
 	});
+	if (current.sort === "follow-up") matching.sort((a, b) =>
+		(a.followUpOn || "9999").localeCompare(b.followUpOn || "9999"));
+	return matching;
+}
+
+function exportRecords(kind) {
+	const rows = filteredRecords(kind);
+	if (!rows.length) return;
+	const columns = kind === "practice"
+		? ["Problem", "Platform", "Difficulty", "Status", "Tags", "Review date", "URL", "Notes"]
+		: ["Company", "Role", "Stage", "Follow-up date", "URL", "Notes"];
+	const values = rows.map(item => kind === "practice"
+		? [item.problem, item.platform, item.difficulty, entryState(kind, item), item.tags?.join(", "), item.reviewOn, item.url, item.notes]
+		: [item.company, item.role, item.status, item.followUpOn, item.url, item.notes]);
+	const cell = value => {
+		const raw = String(value ?? "");
+		const safe = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(raw) ? "'" + raw : raw;
+		return '"' + safe.replaceAll('"', '""') + '"';
+	};
+	const csv = [columns, ...values].map(row => row.map(cell).join(",")).join("\r\n");
+	const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+	const link = element("a");
+	link.href = url;
+	link.download = "devtrack-" + kind + "-" + calendarKey(offsetDate()) + ".csv";
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+	announce("CSV download started for " + rows.length + (rows.length === 1 ? " entry." : " entries."));
+}
+
+function renderRecords() {
+	const current = filters[view];
+	const all = data?.[view] ?? [];
+	const matching = filteredRecords(view);
+	$("export-records").disabled = !matching.length;
 	const group = current.group && current.group !== "none" ? current.group : "";
 	const groupedByTag = group === "tags" && matching.some(item => (item.tags ?? []).length > 1);
 	$("record-count").textContent = data ? matching.length + " of " + all.length + " entries"
 		+ (groupedByTag ? " · A problem can appear under multiple tags." : "") : "";
 	if (view === "applications" && data) renderPipeline("tracker-pipeline", all);
-	if (current.sort === "follow-up") matching.sort((a, b) =>
-		(a.followUpOn || "9999").localeCompare(b.followUpOn || "9999"));
 	const recordRow = item => {
 		const row = element("li", "record-row");
 		const name = element("div", "record-name");
@@ -421,6 +452,31 @@ function openEditor(kind, item) {
 	const fields = [...fieldSets[kind], ["url", isPractice ? "Problem URL" : "Job posting URL", "url", 2048, false, "wide"],
 		["notes", "Private notes", "textarea", 4000, false, "wide"]];
 	$("fields").replaceChildren(...fields.map(field => formField(field, { ...defaults, ...item })));
+	const shortcuts = $("date-actions");
+	shortcuts.replaceChildren();
+	shortcuts.hidden = !item || (!isPractice && !item.followUpOn);
+	if (!shortcuts.hidden) {
+		const dateInput = $("entry-form").elements.namedItem(isPractice ? "reviewOn" : "followUpOn");
+		const hint = element("p", "", isPractice ? "Schedule the next review" : "Finished this follow-up?");
+		const controls = element("div", "date-action-buttons");
+		const status = element("p", "date-action-status");
+		status.setAttribute("role", "status");
+		const options = isPractice
+			? [1, 3, 7].map(days => [days === 1 ? "Tomorrow" : "In " + days + " days", calendarKey(offsetDate(days))])
+			: [["Clear reminder", ""]];
+		for (const [label, date] of options) {
+			const button = element("button", "button", label);
+			button.type = "button";
+			button.addEventListener("click", () => {
+				dateInput.value = date;
+				status.textContent = date ? "Review set for " + shortDate(date) + ". Save entry to confirm."
+					: "Reminder cleared. Save entry to confirm.";
+			});
+			controls.append(button);
+		}
+		dateInput.addEventListener("input", () => { status.textContent = ""; });
+		shortcuts.append(hint, controls, status);
+	}
 	if (item?.url && /^https?:\/\//i.test(item.url)) {
 		const link = element("a", "text-link", isPractice ? "Open problem ↗" : "Open job posting ↗");
 		link.href = item.url;
@@ -477,6 +533,9 @@ function restoreFocus(id) {
 	if (previousFocus?.isConnected) return previousFocus.focus();
 	const replacement = id && [...document.querySelectorAll("[data-entry-id]")].find(node => node.dataset.entryId === id);
 	if (replacement) return replacement.focus();
+	if (view === "overview" && previousFocus?.closest(".agenda")) {
+		return ($("agenda").querySelector("button") ?? $("agenda-scope").querySelector(":checked")).focus();
+	}
 	$(view === "applications" ? "add-application" : "add-problem").focus();
 }
 
@@ -577,6 +636,7 @@ function init() {
 		}
 	});
 	$("window").addEventListener("change", () => { if (data) renderChart(); });
+	$("export-records").addEventListener("click", () => exportRecords(view));
 	$("agenda-scope").addEventListener("change", () => { if (data) renderOverview(); });
 	$("group").addEventListener("change", event => {
 		filters.practice.group = event.target.value;
