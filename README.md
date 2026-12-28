@@ -48,8 +48,11 @@ The demo starts with sample records and saves edits in the current browser. Sign
 | `JWT_EXPIRES_IN` | Sign-in token lifetime. Defaults to `1d`. |
 | `GOOGLE_CLIENT_ID` | Optional web OAuth client ID. Configure the frontend origin in your Google application to enable Google sign-in. |
 | `CORS_ORIGINS` | Comma-separated allowlist for a separately hosted frontend. The local static frontend can run on port 5500 with the API on port 3000. |
+| `TRUST_PROXY_HOPS` | Number of trusted reverse-proxy hops, from 0 to 5. Defaults to 0. Set this only after verifying the deployment topology and blocking direct access to the app server. |
 
 Copy the settings from [backend/.env.example](backend/.env.example). Keep credentials in your local environment.
+
+Registration and sign-in have per-IP, per-process request limits. The default in-memory counters reset on restart and are not shared between instances; use an appropriately configured gateway for production-wide limits. Client IP identification behind a proxy depends on the verified proxy configuration; a wrong hop count can make addresses unreliable. See [Express proxy guidance](https://expressjs.com/en/security/proxies/) and [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit).
 
 ## Test the project
 

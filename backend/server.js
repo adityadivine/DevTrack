@@ -9,6 +9,7 @@ const { OAuth2Client } = require("google-auth-library");
 const { randomBytes } = require("node:crypto");
 const path = require("node:path");
 const { recallRatings, nextReview, timelineEvents } = require("../frontend/prep-rules");
+const { createAuthLimiter } = require("./auth-rate-limit");
 
 require("dotenv").config({ quiet: true });
 
@@ -112,6 +113,9 @@ const Sheet = mongoose.model("Sheet", new mongoose.Schema({
 
 const app = express();
 app.disable("x-powered-by");
+const proxyHops = process.env.TRUST_PROXY_HOPS || "0";
+if (!/^[0-5]$/.test(proxyHops)) throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 5");
+if (proxyHops !== "0") app.set("trust proxy", Number(proxyHops));
 const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5500,http://127.0.0.1:5500")
 	.split(",")
 	.map(origin => origin.trim())
@@ -175,7 +179,10 @@ app.get("/api/config", (req, res) => {
 
 // ===================== REGISTER =====================
 
-app.post("/register", async (req, res) => {
+const registrationLimiter = createAuthLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+const signInLimiter = createAuthLimiter();
+
+app.post("/register", registrationLimiter, async (req, res) => {
 	try {
 		const name = String(req.body.name || "").trim();
 		const email = String(req.body.email || "").trim().toLowerCase();
@@ -207,7 +214,7 @@ app.post("/register", async (req, res) => {
 
 // ===================== LOGIN =====================
 
-app.post("/login", async (req, res) => {
+app.post("/login", signInLimiter, async (req, res) => {
 	try {
 		const email = String(req.body.email || "").trim().toLowerCase();
 		const password = String(req.body.password || "");
@@ -236,7 +243,7 @@ app.post("/login", async (req, res) => {
 
 // ===================== GOOGLE AUTH =====================
 
-app.post("/auth/google", async (req, res) => {
+app.post("/auth/google", signInLimiter, async (req, res) => {
 	try {
 		const { token } = req.body;
 		if (!token || !process.env.GOOGLE_CLIENT_ID) {
