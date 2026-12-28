@@ -120,6 +120,15 @@ app.disable("x-powered-by");
 const proxyHops = process.env.TRUST_PROXY_HOPS || "0";
 if (!/^[0-5]$/.test(proxyHops)) throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 5");
 if (proxyHops !== "0") app.set("trust proxy", Number(proxyHops));
+app.use((req, res, next) => {
+	res.set({
+		"X-Content-Type-Options": "nosniff",
+		"X-Frame-Options": "DENY",
+		"Referrer-Policy": "strict-origin-when-cross-origin",
+		"Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+	});
+	next();
+});
 const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5500,http://127.0.0.1:5500")
 	.split(",")
 	.map(origin => origin.trim())

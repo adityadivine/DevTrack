@@ -29,6 +29,10 @@ test("Mongo-backed practice and application lifecycle and owner isolation", {
 	skip: origin ? false : "Set DEVTRACK_TEST_URL for a server connected to a disposable MongoDB database"
 }, async () => {
 	assert.equal((await request("/api/ready")).status, "ready");
+	const health = await fetch(origin + "/api/health");
+	assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+	assert.equal(health.headers.get("x-frame-options"), "DENY");
+	assert.equal(health.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
 	const [owner, stranger] = await Promise.all([account(), account()]);
 	await request("/dsa", { expected: 401 });
 	await request("/api/account", { expected: 401 });
