@@ -132,9 +132,29 @@ const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const PORT = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
 	console.log(`Server running on port ${PORT}`);
 });
+
+let shuttingDown = false;
+function shutdown() {
+	if (shuttingDown) return;
+	shuttingDown = true;
+	const deadline = setTimeout(() => {
+		console.error("Graceful shutdown timed out");
+		process.exit(1);
+	}, 10000);
+	deadline.unref();
+	server.close(async error => {
+		try { await mongoose.disconnect(); }
+		catch { error = error || new Error("Database disconnect failed"); }
+		clearTimeout(deadline);
+		if (error) { console.error("Graceful shutdown failed"); process.exitCode = 1; }
+	});
+	server.closeIdleConnections?.();
+}
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);
 
 app.get("/api/health", (req, res) => {
 	res.json({
