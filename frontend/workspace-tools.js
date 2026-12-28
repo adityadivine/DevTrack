@@ -1115,8 +1115,9 @@ function blinkRetrospective() {
 					throw new Error("This interview changed. Reload and review the retrospective again.");
 				}
 				const requested = choices.filter(item => item.checkbox.checked);
-				if (requested.some(item => !practice.some(problem => entryId(problem) === entryId(item.problem)))) {
-					throw new Error("A selected practice problem is no longer available. Reload and review again.");
+				if (requested.some(item => !practice.some(problem => entryId(problem) === entryId(item.problem)
+					&& problem.problem === item.problem.problem))) {
+					throw new Error("A selected practice problem changed or is no longer available. Reload and review again.");
 				}
 				const existing = new Set((target.tasks ?? []).map(task => task.text.trim().toLowerCase()));
 				const additions = requested.filter(item => !existing.has(item.text.toLowerCase())).map(item => ({ text: item.text, done: false }));

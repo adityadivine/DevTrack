@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 
 const browserModule = process.env.BLINK_BROWSER_MODULE;
 const browserExecutable = process.env.BLINK_BROWSER_EXECUTABLE;
@@ -71,4 +72,51 @@ test("Blink invalidates stale cross-tab results and removes derived vectors", {
 		if (browser) await browser.close();
 		await new Promise(resolve => server.close(resolve));
 	}
+});
+
+test("signed-in retrospective saves selected tasks and rejects stale edits", {
+	skip: !browserModule || !browserExecutable || !process.env.DEVTRACK_TEST_URL ? "Set browser paths and DEVTRACK_TEST_URL for the isolated integration check" : false,
+	timeout: 30000
+}, async () => {
+	const origin = process.env.DEVTRACK_TEST_URL;
+	const identity = { email: randomUUID() + "@example.test", password: "DevTrackTest42!" };
+	async function api(route, method = "GET", body, token) {
+		const response = await fetch(origin + route, { method, headers: { ...(body ? { "Content-Type": "application/json" } : {}),
+			...(token ? { Authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+		const result = await response.json();
+		assert.ok(response.ok, JSON.stringify(result));
+		return result;
+	}
+	await api("/register", "POST", { ...identity, name: "Browser Test" });
+	const { token } = await api("/login", "POST", identity);
+	await api("/dsa", "POST", { problem: "Queue traversal", platform: "Manual", difficulty: "Easy", notes: "queue traversal" }, token);
+	const application = await api("/applications", "POST", { company: "Example", role: "Engineer", status: "Interview" }, token);
+	await api("/applications/" + application._id, "PUT", { rounds: [
+		{ title: "Past screen", date: "2020-01-01", notes: "Existing notes", tasks: [], problemIds: [] }
+	] }, token);
+	let browser;
+	try {
+		browser = await require(browserModule).chromium.launch({ executablePath: browserExecutable, headless: true });
+		const context = await browser.newContext();
+		await context.addInitScript(value => localStorage.setItem("token", value), token);
+		const page = await context.newPage();
+		await page.goto(origin + "/dashboard.html#assistant");
+		await page.getByRole("button", { name: "Review a past interview" }).click();
+		await page.getByLabel("Questions asked").fill("queue traversal");
+		await page.getByRole("button", { name: "Preview retrospective" }).click();
+		await page.getByLabel("Review Queue traversal").check();
+		await page.getByRole("button", { name: "Save retrospective and selected tasks" }).click();
+		await page.getByText("Retrospective saved with 1 task.").waitFor();
+		const saved = (await api("/applications", "GET", undefined, token)).find(item => item._id === application._id);
+		assert.match(saved.rounds[0].notes, /Questions asked: queue traversal/);
+		assert.match(saved.rounds[0].notes, /Existing notes/);
+		assert.equal(saved.rounds[0].tasks[0].text, "Review Queue traversal");
+		await page.reload();
+		await page.getByRole("button", { name: "Review a past interview" }).click();
+		await page.getByLabel("Questions asked").fill("another question");
+		await page.getByRole("button", { name: "Preview retrospective" }).click();
+		await api("/applications/" + application._id, "PUT", { notes: "Changed in another client" }, token);
+		await page.getByRole("button", { name: "Save retrospective and selected tasks" }).click();
+		await page.getByText("This interview changed. Reload and review the retrospective again.").waitFor();
+	} finally { if (browser) await browser.close(); }
 });
