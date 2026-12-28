@@ -8,6 +8,7 @@ const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const { randomBytes } = require("node:crypto");
 const path = require("node:path");
+const { recallRatings, nextReview, timelineEvents } = require("../frontend/prep-rules");
 
 require("dotenv").config({ quiet: true });
 
@@ -73,6 +74,7 @@ const dsaSchema = new mongoose.Schema({
 	notes: notesField,
 	url: linkField,
 	reviewOn: dateField,
+	reviews: [{ day: String, rating: { type: String, enum: recallRatings }, interval: Number, nextOn: String }],
 	userId: { type: String, required: true, index: true }
 }, { timestamps: true, optimisticConcurrency: true });
 
@@ -84,12 +86,26 @@ const appSchema = new mongoose.Schema({
 	role: { type: String, required: true, trim: true, maxlength: 120 },
 	status: { type: String, required: true, enum: applicationStages },
 	notes: notesField,
+	description: notesField,
 	url: linkField,
 	followUpOn: dateField,
+	rounds: [{
+		title: { type: String, required: true, trim: true, maxlength: 120 },
+		date: dateField,
+		notes: notesField,
+		problemIds: [String],
+		tasks: [{ text: { type: String, required: true, trim: true, maxlength: 180 }, done: Boolean, _id: false }]
+	}],
+	timeline: [{ at: Date, text: String, _id: false }],
 	userId: { type: String, required: true, index: true }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 const Application = mongoose.model("Application", appSchema);
+const Sheet = mongoose.model("Sheet", new mongoose.Schema({
+	title: { type: String, required: true, trim: true, maxlength: 120 },
+	problemIds: [String],
+	userId: { type: String, required: true, index: true }
+}, { timestamps: true }));
 
 // ===================== APP SETUP =====================
 
@@ -284,7 +300,42 @@ function copyFields(source, fields) {
 }
 
 const problemFields = ["problem", "platform", "difficulty", "state", "tags", "notes", "url", "reviewOn"];
-const applicationFields = ["company", "role", "status", "notes", "url", "followUpOn"];
+const applicationFields = ["company", "role", "status", "notes", "url", "followUpOn", "description"];
+
+async function ownedProblemIds(ids, userId) {
+	if (!Array.isArray(ids) || ids.length > 200 || ids.some(id => typeof id !== "string" || !mongoose.isObjectIdOrHexString(id))) {
+		throw new TypeError("Select up to 200 valid practice entries.");
+	}
+	const unique = [...new Set(ids)];
+	if (unique.length && await DSA.countDocuments({ _id: { $in: unique }, userId }) !== unique.length) {
+		throw new TypeError("One of the selected practice entries is unavailable.");
+	}
+	return unique;
+}
+
+async function validatedRounds(rounds, entry) {
+	if (!Array.isArray(rounds) || rounds.length > 30) throw new TypeError("Use at most 30 interview rounds.");
+	const existing = new Map(entry.rounds.map(round => [String(round._id), round]));
+	const used = new Set();
+	return Promise.all(rounds.map(async round => {
+		const fields = copyFields(round, ["title", "date", "notes"]);
+		const old = existing.get(round._id);
+		if (round._id !== undefined && (!old || used.has(round._id))) throw new TypeError("Invalid interview round.");
+		if (old) used.add(round._id);
+		if (!Array.isArray(round.tasks) || round.tasks.length > 30) throw new TypeError("Use at most 30 checklist items per interview.");
+		const tasks = round.tasks.map(task => {
+			if (!task || typeof task.text !== "string" || typeof task.done !== "boolean") throw new TypeError("Invalid checklist item.");
+			return { text: task.text, done: task.done };
+		});
+		const storedIds = new Set(old?.problemIds ?? []);
+		const ids = round.problemIds;
+		if (!Array.isArray(ids) || ids.length > 200 || ids.some(id => typeof id !== "string")) {
+			throw new TypeError("Select up to 200 valid practice entries.");
+		}
+		await ownedProblemIds(ids.filter(id => !storedIds.has(id)), entry.userId);
+		return { ...fields, ...(old && { _id: old._id }), tasks, problemIds: [...new Set(ids)] };
+	}));
+}
 
 app.get("/dsa", authMiddleware, async (req, res) => {
 	try {
@@ -321,6 +372,11 @@ app.put("/dsa/:id", authMiddleware, async (req, res) => {
 		if (!entry) return res.status(404).json({ error: "DSA entry not found" });
 		const wasSolved = entry.state === "Solved";
 		entry.set(copyFields(req.body, problemFields));
+		if (Object.hasOwn(req.body, "recallRating")) {
+			const review = nextReview(req.body.reviewDay, req.body.recallRating, entry.reviews.at(-1));
+			entry.reviewOn = review.nextOn;
+			entry.reviews = [...entry.reviews, review].slice(-500);
+		}
 		if (entry.state === "Solved" && !wasSolved) entry.solvedAt = new Date();
 		if (entry.state !== "Solved") entry.solvedAt = null;
 		await entry.save();
@@ -348,6 +404,7 @@ app.post("/applications", authMiddleware, async (req, res) => {
 	try {
 		const entry = await Application.create({
 			...copyFields(req.body, applicationFields),
+			timeline: timelineEvents(null, req.body),
 			id: req.body.id || Date.now(),
 			userId: req.user.userId
 		});
@@ -365,16 +422,54 @@ app.delete("/applications/:id", authMiddleware, async (req, res) => {
 
 app.put("/applications/:id", authMiddleware, async (req, res) => {
 	try {
-		const updated = await Application.findOneAndUpdate(
-			entryFilter(req),
-			copyFields(req.body, applicationFields),
-			{ returnDocument: "after", runValidators: true }
-		);
-		if (!updated) return res.status(404).json({ error: "Application not found" });
-		res.json(updated);
+		const entry = await Application.findOne(entryFilter(req));
+		if (!entry) return res.status(404).json({ error: "Application not found" });
+		if (Object.hasOwn(req.body, "roundVersion") && req.body.roundVersion !== (entry.__v ?? 0)) {
+			return res.status(409).json({ error: "This application changed. Reload and try again." });
+		}
+		const before = entry.toObject();
+		entry.set(copyFields(req.body, applicationFields));
+		if (Object.hasOwn(req.body, "rounds")) entry.rounds = await validatedRounds(req.body.rounds, entry);
+		entry.timeline = [...entry.timeline, ...timelineEvents(before, entry)].slice(-500);
+		await entry.save();
+		res.json(entry);
+	} catch (err) {
+		if (err.name === "VersionError") return res.status(409).json({ error: "This application changed. Reload and try again." });
+		res.status(400).json({ error: err.message });
+	}
+});
+
+app.get("/sheets", authMiddleware, async (req, res) => {
+	res.json(await Sheet.find({ userId: req.user.userId }).sort({ createdAt: -1 }));
+});
+
+app.post("/sheets", authMiddleware, async (req, res) => {
+	try {
+		const fields = copyFields(req.body, ["title"]);
+		const userId = req.user.userId;
+		const problemIds = await ownedProblemIds(req.body.problemIds, userId);
+		res.status(201).json(await Sheet.create({ ...fields, problemIds, userId }));
 	} catch (err) {
 		res.status(400).json({ error: err.message });
 	}
+});
+
+app.put("/sheets/:id", authMiddleware, async (req, res) => {
+	try {
+		const sheet = await Sheet.findOne(entryFilter(req));
+		if (!sheet) return res.status(404).json({ error: "Study sheet not found." });
+		sheet.set(copyFields(req.body, ["title"]));
+		sheet.problemIds = await ownedProblemIds(req.body.problemIds, req.user.userId);
+		res.json(await sheet.save());
+	} catch (err) {
+		res.status(400).json({ error: err.message });
+	}
+});
+
+app.delete("/sheets/:id", authMiddleware, async (req, res) => {
+	const sheet = await Sheet.findOneAndDelete(entryFilter(req));
+	if (!sheet) return res.status(404).json({ error: "Study sheet not found." });
+	res.json({ message: "Deleted" });
 });
 
 app.use((req, res) => {

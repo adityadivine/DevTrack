@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="workspace.css">
   <script src="api.js" defer></script>
   <script src="demo-data.js" defer></script>
+  <script src="prep-rules.js" defer></script>
+  <script src="workspace-tools.js" defer></script>
   <script src="workspace.js" defer></script>
 </head>
 <body>
@@ -19,6 +21,12 @@
         <a href="#overview" data-view="overview"><span aria-hidden="true">▦</span>Overview</a>
         <a href="#practice" data-view="practice"><span aria-hidden="true">⌘</span>Practice</a>
         <a href="#applications" data-view="applications"><span aria-hidden="true">▤</span>Applications</a>
+      </nav>
+      <nav aria-label="Preparation tools" class="tool-nav">
+        <a href="#sheets" data-view="sheets">Study sheets</a>
+        <a href="#report" data-view="report">Weekly report</a>
+        <a href="#assistant" data-view="assistant">Prep assistant</a>
+        <a href="#import" data-view="import">Import CSV</a>
       </nav>
       <div class="rail-end">
         <button id="theme" type="button"><span aria-hidden="true">◐</span><span id="theme-label">Dark appearance</span></button>
@@ -46,7 +54,7 @@
           <div id="overview-content" hidden>
             <div class="overview-grid">
               <section class="panel agenda">
-                <div class="panel-heading"><div><h2 id="agenda-title">Today</h2><p>Reviews and application follow-ups</p></div></div>
+                <div class="panel-heading"><div><h2 id="agenda-title">Today</h2><p>Reviews, application follow-ups, and interview prep</p></div></div>
                 <fieldset class="agenda-filters" id="agenda-scope">
                   <legend class="sr-only">Action dates</legend>
                   <label><input type="radio" name="agenda-scope" value="today" checked><span>Today</span></label>
@@ -92,6 +100,7 @@
           <ul id="record-list" class="record-list"></ul>
           <p class="panel-placeholder" id="records-empty"></p>
         </section>
+        <section id="workspace-tool" class="workspace-tool" hidden></section>
       </div>
     </main>
   </div>
@@ -100,6 +109,7 @@
       <div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" class="button icon-button" data-close aria-label="Close editor">×</button></div>
       <div id="fields" class="fields"></div>
       <div id="date-actions" class="date-actions" hidden></div>
+      <div id="entry-details" class="entry-details" hidden></div>
       <p id="form-error" class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" class="button danger" id="delete-entry" hidden>Delete</button>

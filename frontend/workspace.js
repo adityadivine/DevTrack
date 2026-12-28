@@ -8,7 +8,11 @@ const difficulties = ["Easy", "Medium", "Hard"];
 const labels = {
 	overview: ["Overview", ""],
 	practice: ["Practice", "Track problems, take notes, and schedule reviews."],
-	applications: ["Applications", "Manage your pipeline and stay on top of follow-ups."]
+	applications: ["Applications", "Manage your pipeline, prep for interviews, and follow up."],
+	sheets: ["Study sheets", "Group existing practice problems into reusable plans."],
+	report: ["Weekly report", "Review the last seven days and see what is due next."],
+	assistant: ["Prep assistant", "Find relevant records and get a plan based on your workspace."],
+	import: ["Import CSV", "Map your spreadsheet columns and review the results before saving."]
 };
 const endpoint = { practice: "/dsa", applications: "/applications" };
 let data;
@@ -73,11 +77,12 @@ async function load() {
 			data = stored ? JSON.parse(stored) : seedDemo();
 			if (!stored) localStorage.setItem(demoKey, JSON.stringify(data));
 		} else {
-			const [practice, applications] = await Promise.all([
+			const [practice, applications, sheets] = await Promise.all([
 				devtrackRequest(endpoint.practice, { authenticated: true }),
-				devtrackRequest(endpoint.applications, { authenticated: true })
+				devtrackRequest(endpoint.applications, { authenticated: true }),
+				devtrackRequest("/sheets", { authenticated: true })
 			]);
-			data = { practice, applications };
+			data = { practice, applications, sheets };
 		}
 	} catch (error) {
 		$("load-error-message").textContent = "Could not load the workspace. " + error.message;
@@ -86,6 +91,7 @@ async function load() {
 		$("retry").disabled = false;
 		$("main").removeAttribute("aria-busy");
 		render();
+		openLinkedEntry();
 	}
 }
 
@@ -173,12 +179,19 @@ function renderOverview() {
 	const scope = document.querySelector('input[name="agenda-scope"]:checked').value;
 	const scoped = due.filter(task => scope === "today" ? task.date === today
 		: scope === "overdue" ? task.date < today : task.date > today);
+	const interviews = scope === "today" || scope === "upcoming" ? upcomingRounds(end)
+		.filter(({ round }) => scope === "today" || round.date > today) : [];
+	const prep = interviews.filter(({ round }) => round.date === today || round.tasks.some(task => !task.done));
 	$("agenda-title").textContent = { today: "Today", overdue: "Overdue", upcoming: "Next 7 days" }[scope];
+	const prepRows = prep.map(({ item, round }) => {
+		const remaining = round.tasks.filter(task => !task.done).length;
+		return actionRow("applications", item, round.title + " · " + remaining + " prep tasks left", formatActionDate(round.date, today), "action-date");
+	});
 	$("agenda").replaceChildren(...scoped.map(({ kind, item, date }) => actionRow(
 		kind, item, kind === "practice" ? "Review problem" : "Follow up · " + item.role,
 		formatActionDate(date, today), "action-date" + (date < today ? " overdue" : "")
-	)));
-	$("agenda-empty").hidden = scoped.length > 0;
+	)), ...prepRows);
+	$("agenda-empty").hidden = scoped.length + prepRows.length > 0;
 	$("agenda-empty").textContent = due.length ? "No actions in this date range." : "Set a review or follow-up date to see it here.";
 	renderPipeline("pipeline", applications);
 }
@@ -319,7 +332,7 @@ function commandResults() {
 	const actions = [
 		["Overview", () => { location.hash = "overview"; }],
 		["Practice", () => { location.hash = "practice"; }],
-		["Applications", () => { location.hash = "applications"; }]
+		...["applications", "sheets", "report", "assistant", "import"].map(kind => [labels[kind][0], () => { location.hash = kind; }])
 	];
 	if (data) actions.push(["Log problem", () => openEditor("practice")], ["Add application", () => openEditor("applications")]);
 	const rows = actions.filter(([label]) => label.toLowerCase().includes(query)).map(([label, action]) => {
@@ -367,12 +380,15 @@ function render() {
 	$("overview-loading").hidden = Boolean(data) || !$("load-error").hidden;
 	$("overview-content").hidden = !data;
 	if (view === "overview" && data) renderOverview();
-	if (view !== "overview") renderRecords();
+	if (Object.hasOwn(filters, view)) renderRecords();
+	if (view !== "overview" && !Object.hasOwn(filters, view)) renderWorkspaceTool();
 }
 
 function updateView() {
 	const hash = location.hash.slice(1);
-	view = Object.hasOwn(labels, hash) ? hash : "overview";
+	const [route] = hash.split("/", 2);
+	view = Object.hasOwn(labels, route) ? route : "overview";
+	const tracker = Object.hasOwn(filters, view);
 	const [title, description] = labels[view];
 	$("page-title").textContent = title;
 	$("page-description").textContent = description;
@@ -380,14 +396,15 @@ function updateView() {
 	$("crumb").textContent = title;
 	document.title = title + " · DevTrack";
 	$("overview").hidden = view !== "overview";
-	$("records").hidden = view === "overview";
-	$("add-problem").hidden = view === "applications";
-	$("add-application").hidden = view === "practice";
+	$("records").hidden = !tracker;
+	$("workspace-tool").hidden = tracker || view === "overview";
+	$("add-problem").hidden = view !== "practice" && view !== "overview";
+	$("add-application").hidden = view !== "applications" && view !== "overview";
 	document.querySelectorAll("[data-view]").forEach(link => {
 		link.removeAttribute("aria-current");
 		if (link.dataset.view === view) link.setAttribute("aria-current", "page");
 	});
-	if (view !== "overview") {
+	if (tracker) {
 		const options = view === "practice" ? states : stages;
 		$("filter").replaceChildren(new Option("All statuses", ""), ...options.map(option => new Option(option)));
 		$("search").value = filters[view].query;
@@ -401,6 +418,15 @@ function updateView() {
 		$("sort").value = filters.applications.sort;
 	}
 	render();
+	openLinkedEntry();
+	animateWorkspace($("content"));
+}
+
+function openLinkedEntry() {
+	const [, sourceId] = location.hash.slice(1).split("/", 2);
+	if (editor.open || !sourceId || !Object.hasOwn(filters, view)) return;
+	const item = data?.[view]?.find(entry => entryId(entry) === sourceId);
+	if (item) openEditor(view, item);
 }
 
 const fieldSets = {
@@ -416,7 +442,8 @@ const fieldSets = {
 		["company", "Company", "text", 120, true],
 		["role", "Role", "text", 120, true],
 		["status", "Stage", stages],
-		["followUpOn", "Next follow-up", "date"]
+		["followUpOn", "Next follow-up", "date"],
+		["description", "Job description", "textarea", 4000, false, "wide"]
 	]
 };
 
@@ -434,6 +461,7 @@ function formField([name, caption, type, maxLength, required, className], item) 
 		control.type = type;
 	}
 	control.name = name;
+	if (control.tagName === "SELECT") control.setAttribute("aria-label", caption);
 	control.required = Boolean(required);
 	if (maxLength) control.maxLength = maxLength;
 	const value = item[name];
@@ -452,6 +480,7 @@ function openEditor(kind, item) {
 	const fields = [...fieldSets[kind], ["url", isPractice ? "Problem URL" : "Job posting URL", "url", 2048, false, "wide"],
 		["notes", "Private notes", "textarea", 4000, false, "wide"]];
 	$("fields").replaceChildren(...fields.map(field => formField(field, { ...defaults, ...item })));
+	renderEntryDetails(kind, item);
 	const shortcuts = $("date-actions");
 	shortcuts.replaceChildren();
 	shortcuts.hidden = !item || (!isPractice && !item.followUpOn);
@@ -507,14 +536,7 @@ async function saveEntry(payload) {
 	const { kind, item } = editing;
 	const id = item && entryId(item);
 	const timestamp = new Date().toISOString();
-	const changed = demo ? {
-		...item, ...payload, _id: id ?? crypto.randomUUID(), createdAt: item?.createdAt ?? timestamp,
-		...(kind === "practice" && payload.state === "Solved" && (!item || entryState(kind, item) !== "Solved")
-			? { solvedAt: timestamp } : {})
-	} : await devtrackRequest(endpoint[kind] + (id ? "/" + encodeURIComponent(id) : ""), {
-		method: id ? "PUT" : "POST", authenticated: true, body: payload
-	});
-	if (demo && kind === "practice" && payload.state !== "Solved") changed.solvedAt = null;
+	const changed = await writeEntry(kind, item, payload, timestamp);
 	updateDataset(kind, changed);
 	return entryId(changed);
 }
@@ -555,6 +577,7 @@ $("entry-form").addEventListener("submit", async event => {
 				throw new Error("Use up to 8 tags with at most 40 characters each.");
 			}
 		}
+		Object.assign(payload, collectEntryDetails(editing.kind, editing.item));
 		setWorking(form, true);
 		const id = await saveEntry(payload);
 		editor.close();
@@ -567,6 +590,11 @@ $("entry-form").addEventListener("submit", async event => {
 		setWorking(form, false);
 	}
 });
+
+$("entry-form").addEventListener("invalid", event => {
+	const round = event.target.closest("details");
+	if (round) round.open = true;
+}, true);
 
 $("delete-entry").addEventListener("click", () => {
 	$("confirm-text").textContent = "Remove “" + entryTitle(editing.kind, editing.item) + "” from your workspace?";

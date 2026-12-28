@@ -195,3 +195,61 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: 
 @media (min-width: 651px) {
   .record-list .record-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; }
 }
+
+/* Preparation tools */
+.rail { gap: 22px; }
+.rail .tool-nav { border-top: 1px solid var(--line); padding-top: 11px; }
+.rail .tool-nav a { min-height: 38px; padding-block: 6px; }
+.workspace-tool { display: grid; align-items: start; gap: 14px; }
+.tool-panel { display: grid; gap: 12px; padding: 18px 20px; }
+.tool-panel h3, .entry-details h3, .entry-details h4, .import-preview h3, .import-map h3 { margin: 0; }
+.tool-panel button { justify-self: start; }
+.tool-form, .round-list, .round-editor, .sheet-list, .assistant-results, .import-map, .import-preview, .entry-details { display: grid; gap: 10px; }
+.tool-form > button, .round-editor > button, .import-map > button, .entry-details > button { justify-self: start; }
+.tool-field { display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 640; }
+.tool-field textarea { min-height: 80px; resize: vertical; }
+.tool-muted { color: var(--muted); font-size: 13px; }
+.tool-muted:empty { display: none; }
+.entry-details { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--line); }
+.round-editor, .entry-history { border: 1px solid var(--line); border-radius: 7px; padding: 10px; }
+.round-editor summary, .entry-history summary { cursor: pointer; font-weight: 680; overflow-wrap: anywhere; }
+.round-editor[open] > :not(summary) { margin-top: 9px; }
+.round-editor > button + button { margin-inline-start: 6px; }
+.problem-picker { border: 1px solid var(--line); border-radius: 7px; min-width: 0; }
+.picker-options { display: grid; max-height: 148px; overflow: auto; }
+.picker-options label { display: flex; justify-content: space-between; align-items: center; min-height: 39px; overflow-wrap: anywhere; }
+:is(.picker-options, .checklist) input[type=checkbox] { accent-color: var(--accent); min-height: initial; width: 18px; height: 18px; flex-shrink: 0; }
+.checklist { display: grid; gap: 6px; }
+.checklist-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.checklist-row.completed input:not([type=checkbox]) { color: var(--muted); text-decoration: line-through; }
+.event-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.entry-history .event-list li { display: grid; }
+.event-list li:last-child { border-bottom: 0; }
+.assistant-steps { display: grid; gap: 14px; margin: 0; padding-inline-start: 24px; }
+.assistant-steps li { padding: 4px 0 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.assistant-steps li p { margin: 3px 0 6px; }
+.citation-list { display: flex; gap: 10px; flex-wrap: wrap; }
+.sheet-progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.import-map { grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); }
+.import-map h3 { grid-column: 1 / -1; }
+.import-rows { max-height: 310px; overflow: auto; }
+@keyframes task-check { 0% { transform: scale(.96); } 52% { transform: scale(1.13); } 100% { transform: scale(1); } }
+@keyframes step-arrive { from { opacity: .4; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .checklist-row.completed input[type=checkbox] { animation: task-check .28s ease-out; }
+  .assistant-steps li, .sheet-list > section { animation: step-arrive .28s both ease-out; }
+  .assistant-steps li:nth-child(2), .sheet-list > section:nth-child(2) { animation-delay: 45ms; }
+  .assistant-steps li:nth-child(3), .sheet-list > section:nth-child(3) { animation-delay: 90ms; }
+  .assistant-steps li:nth-child(4) { animation-delay: 135ms; }
+  .assistant-steps li:nth-child(5) { animation-delay: 180ms; }
+  .round-editor[open] > :not(summary) { animation: arrive .22s ease-out; }
+}
+@media (max-width: 880px) {
+  .rail { gap: 5px; }
+  .rail .tool-nav { grid-row: 3; padding-top: 4px; }
+  .rail .tool-nav a { font-size: 13px; min-height: 40px; }
+}
+@media (max-width: 500px) {
+  .tool-panel { padding: 13px; }
+  .checklist-row button { padding-inline: 7px; }
+}

@@ -2,6 +2,10 @@
 
 Track coding practice and job applications in one workspace. Log problems with status, tags, links and private notes, set review dates, and manage application stages and follow-ups. The overview shows recent practice, activity and upcoming actions.
 
+Open an application to manage interview rounds, linked practice problems, checklists and history. Log a recall rating in a problem editor to schedule the next review. Study sheets reference the same problem records, so completing a problem updates every sheet that contains it.
+
+The prep assistant searches workspace records in the browser and shows a short, rule-based plan with source links. It works without a hosted model, API key or paid service. The weekly report uses the last seven calendar days of recall ratings and upcoming deadlines. Import CSV supports header mapping, a review step and retrying failed rows. It matches duplicates by problem and platform or by company and role.
+
 The workspace has an interactive demo with sample records. Changes made in the demo are saved separately in the current browser. Signed-in workspaces store data in MongoDB.
 
 ## Run locally

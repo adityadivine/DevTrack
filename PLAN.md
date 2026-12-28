@@ -356,3 +356,19 @@ Headless Edge verified six views at 320, 390, 768, 1024 and 1440 pixels in both 
 - [x] Verify the live demo, both themes, narrow screens, reduced motion, agenda saves and persistence, and exported CSV. Record results and any open limitations below.
 
 Edge verified the sample-view switch, FAQ, neutral agenda and selected navigation edges, saved review dates and cleared follow-ups, and CSV downloads from both filtered trackers. A problem under two tags exported once. The CSV preserved quoted and multiline notes and protected a formula-like cell. Both themes fit at 320, 390, 768 and 1440 pixels. Reduced motion disabled the hero and progress animations. An account-backed review date persisted in disposable MongoDB. Review shortcuts update the next date using the existing record and do not add review history.
+
+## Key-free interview preparation milestone
+
+- [x] Add application rounds with dates, job descriptions, notes, checklists and references to owned practice problems. Show incomplete preparation for upcoming interviews in Today and expose the application history beside the editor.
+- [x] Record recall results and schedule the next review using deterministic intervals. Retain dated review history and summarize it alongside upcoming deadlines in a seven-day report.
+- [x] Add private study sheets that reference existing problem IDs. Read completion directly from the current problem state so sheets stay in sync.
+- [x] Add CSV upload and paste, column mapping, row previews, duplicate detection and confirmed import. Keep rejected rows visible and support retry after partial failure.
+- [x] Build a local, key-free prep assistant. Search owned notes, job descriptions and round context, prioritize reviews and weak recall, and link each recommendation to its source. Add a report and use the same source links. Keep generation and paid-provider connections out of this release.
+- [x] Add directional view transitions, list and checklist feedback, animated progress, and dialog motion. Preserve keyboard focus and respect reduced motion.
+- [x] Verify synthetic signed-in and demo workflows, linked-record isolation, date calculations, import retry, responsive layouts and reduced motion. Record limitations and results.
+
+The assistant uses deterministic retrieval and ranking over account-scoped records already loaded into the browser. It matches topics, interview names and weekdays, and explains each recommendation with links to the records used. It has no model, external data transfer or API costs. Report independent recall comes from explicit review ratings. Rounds and the last 500 timeline events are embedded in each application, and the last 500 review events are embedded in each problem. Study sheets are separate owned records. These changes are additive and require no data rewrite. The demo uses sample prep data for new browser stores.
+
+CSV uses comma-delimited text with a header, up to 500 data rows per import. Duplicate matching uses normalized problem and platform or company and role. Import is incremental, and re-preview skips rows already saved before an interruption. Duplicate checks are refreshed against the server before import and are not a global uniqueness constraint.
+
+Verified the three backend tests with a disposable MongoDB instance, including cross-account links, stale edits, recall scheduling and persisted history. Headless Edge verified round creation, Today checklist reminders, source navigation, ratings, sheet progress, report, assistant, CSV mapping and retry after partial failure, and the provided Dev contact link targets. Checked demo widths at 320, 390, 768 and 1440 pixels and reduced-motion behavior. Screenshots were reviewed for the prep assistant. Live Google sign-in and a full screen-reader audit were outside this pass.
