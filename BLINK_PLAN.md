@@ -89,3 +89,7 @@ Added deterministic graph answers for solved-problem counts, overdue follow-ups 
 An experimental on-device Qwen excerpt selector is behind a separate opt-in. It accepts only exact excerpts present in the retrieved context with valid source IDs and otherwise shows the deterministic result. A full browser generation test timed out and the earlier direct Qwen test omitted citations. Generation quality, reliable completion and a passing real RAG smoke test remain unverified. The complete graph, wider intelligence workflows, broad retrieval evaluation, and cache failure and account-switch verification are still open.
 
 Unit tests passed for numeric answers and citation rejection. The browser passed a smoke test for structured counts, briefing, study-plan sheet creation, 320 px layout, and vector-store clearing. These tests do not establish production readiness.
+
+### Privacy verification follow-up
+
+A browser test initialized vector storage for two synthetic sign-in scopes, verified the second scope could not read the first scope's vector, and confirmed the first scope was blocked after the switch. Standard-mode unmatched queries continued to return an honest no-results state. Generation now reports when no matching sources are available. The prior UI generation timeout did not establish whether the model or the test fixture caused the wait, so generation remains experimental and its real end-to-end citation test is still pending.

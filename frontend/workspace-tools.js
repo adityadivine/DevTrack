@@ -758,6 +758,9 @@ function workspaceAssistant() {
 					}
 				}
 			}
+			if (!resultData.facts && generation.checked && !hits.length && version === requestVersion) {
+				generationStatus.textContent = "No matching sources were found, so no local AI excerpts were requested.";
+			}
 		} catch {
 			if (version === requestVersion && data === snapshot && (demo || localStorage.getItem("token") === workspaceToken) && result.isConnected) {
 				if (generating) {
