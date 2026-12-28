@@ -10,19 +10,21 @@ const BlinkFacts = (() => {
 		const difficulty = ["easy", "medium", "hard"].find(level => new RegExp("\\b" + level + "\\b").test(text));
 		if (isCount && /\b(problem|problems|solved)\b/.test(text)) {
 			const month = /\b(this month|current month)\b/.test(text);
-			const week = /\b(this week|last 7 days|past 7 days)\b/.test(text);
+			const calendarWeek = /\bthis week\b/.test(text);
+			const week = /\b(last 7 days|past 7 days)\b/.test(text);
 			const day = /\b(today)\b/.test(text);
 			const recognized = /\b(all time|total|this month|current month|this week|last 7 days|past 7 days|today)\b/.test(text);
-			if (/\b(last month|last year|this year|yesterday|past month|last 30 days)\b/.test(text)) return null;
+			if (/\b(last week|last month|last year|this year|yesterday|past month|last 30 days)\b/.test(text)) return null;
 			const current = new Date(today + "T12:00:00");
 			const start = new Date(current);
 			if (week) start.setDate(start.getDate() - 6);
+			if (calendarWeek) start.setDate(start.getDate() - (start.getDay() + 6) % 7);
 			if (month) start.setDate(1);
 			const key = date => {
 				if (!Number.isFinite(+date)) return "";
 				return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 			};
-			const earliest = day ? today : month || week ? key(start) : "";
+			const earliest = day ? today : month || week || calendarWeek ? key(start) : "";
 			const matching = practice.filter(item => {
 				if ((item.state ?? "Solved") !== "Solved") return false;
 				if (difficulty && item.difficulty?.toLowerCase() !== difficulty) return false;
@@ -30,7 +32,8 @@ const BlinkFacts = (() => {
 				return !earliest || Boolean(date && key(new Date(date)) >= earliest && key(new Date(date)) <= today);
 			});
 			const label = difficulty ? difficulty + " " : "";
-			const period = day ? "today" : month ? "this month" : week ? "in the last 7 days" : "in your workspace";
+			const period = day ? "today" : month ? "this month" : calendarWeek ? "this week (Monday through today)"
+				: week ? "in the last 7 days" : "in your workspace";
 			return {
 				text: matching.length + " " + label + (matching.length === 1 ? "problem is" : "problems are") + " marked solved " + period + ".",
 				note: earliest ? "Older records without a solve date use their creation date." : "This count reflects current problem status.",

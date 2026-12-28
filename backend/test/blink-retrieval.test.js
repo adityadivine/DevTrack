@@ -12,6 +12,29 @@ test("BM25 retrieves matching notes and does not return unrelated records", () =
 	assert.equal(blink.search("graph", docs)[0].id, "a");
 });
 
+test("repeated chunks from one record do not crowd out another source", () => {
+	const docs = [
+		...Array.from({ length: 20 }, () => ({ type: "practice", id: "a", content: "queue traversal" })),
+		{ type: "practice", id: "b", content: "queue traversal" }
+	];
+	assert.deepEqual(blink.search("queue", docs, 2).map(hit => hit.id), ["a", "b"]);
+	assert.deepEqual(blink.uniqueRecords(docs, 2).map(hit => hit.id), ["a", "b"]);
+	assert.deepEqual(blink.uniqueRecords([{ type: "practice", id: "a" }, { type: "applications", id: "a" }], 2).map(hit => hit.type), ["practice", "applications"]);
+});
+
+test("embedding selection shares the budget between categories and records", () => {
+	const docs = [
+		{ type: "practice", id: "a", content: "first" },
+		{ type: "practice", id: "a", content: "second" },
+		{ type: "practice", id: "b", content: "other" },
+		{ type: "applications", id: "c", content: "job" },
+		{ type: "sheets", id: "d", content: "sheet" }
+	];
+	assert.deepEqual(blink.selectForEmbedding(docs, 4).map(doc => doc.content), ["first", "job", "sheet", "other"]);
+	assert.deepEqual(blink.selectForEmbedding(docs, 8).map(doc => doc.content), ["first", "job", "sheet", "other", "second"]);
+	assert.deepEqual(blink.selectForEmbedding(docs, 0), []);
+});
+
 test("documents come from the active workspace and reflect edits and deletions", () => {
 	const one = { practice: [{ _id: "same", problem: "Owned", notes: "uniqueownerterm" }] };
 	const two = { practice: [{ _id: "same", problem: "Another", notes: "differentterm" }] };

@@ -420,7 +420,7 @@ function assistantResults(query, selectedRound, retrieved, workspace = data) {
 		const retrievalScore = hit?.fusion ? hit.fusion * 300 : Math.min(hit?.score ?? 0, 10);
 		const score = matches.length * 5 + retrievalScore + overlap.length * 2 + Number(attached) * 8 + Number(due) * 3 + Math.min(weak, 4);
 		return { item, score, matches, overlap, due, weak, attached, hit };
-	}).filter(result => wanted.length ? result.matches.length > 0 : result.score > 0)
+	}).filter(result => wanted.length ? result.matches.length > 0 || Boolean(round && result.attached) : result.score > 0)
 		.sort((a, b) => b.score - a.score).slice(0, 5);
 
 	const steps = element("ol", "assistant-steps");
@@ -456,7 +456,7 @@ function assistantResults(query, selectedRound, retrieved, workspace = data) {
 	const noteMatches = wanted.length ? workspace.applications.filter(item => evidence.has("applications:" + entryId(item))).slice(0, 3) : [];
 	for (const item of noteMatches) {
 		if (item !== interview) add("Read " + item.company + " application notes",
-			"Your saved application contains terms from your search.", [sourceLink("applications", item)]);
+			"Your saved application matched the search.", [sourceLink("applications", item)]);
 	}
 	for (const sheet of workspace.sheets ?? []) {
 		const hit = evidence.get("sheets:" + String(sheet._id));
@@ -776,7 +776,7 @@ function workspaceAssistant() {
 		clearCache.disabled = true;
 		stop.hidden = false;
 		const text = query.input.value.toLowerCase();
-		const weekday = text.match(/(monday|tuesday|wednesday|thursday|friday|saturday|sunday)/)?.[0];
+		const weekday = text.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/)?.[0];
 		const matchingDay = weekday && rounds.find(({ round }) =>
 			new Date(round.date + "T12:00:00Z").toLocaleDateString("en", { weekday: "long", timeZone: "UTC" }).toLowerCase() === weekday);
 		const matchingName = rounds.find(({ item, round }) => [item.company, round.title].some(value =>
@@ -803,6 +803,29 @@ function workspaceAssistant() {
 		const scoped = Object.fromEntries(["practice", "applications", "sheets"].map(kind =>
 			[kind, selectedCategories.has(kind) ? snapshot[kind] ?? [] : []]));
 		let generating = false;
+		let freshnessFailure = false;
+		async function verifySourcesAreCurrent() {
+			try {
+				const kinds = [...selectedCategories];
+				let current;
+				if (demo) {
+					current = JSON.parse(localStorage.getItem(demoKey) || "null");
+				} else {
+					const paths = { practice: "/dsa", applications: "/applications", sheets: "/sheets" };
+					const records = await Promise.all(kinds.map(kind => devtrackRequest(paths[kind], { authenticated: true })));
+					current = Object.fromEntries(kinds.map((kind, index) => [kind, records[index]]));
+				}
+				const ordered = records => [...records].sort((a, b) => entryId(a).localeCompare(entryId(b)));
+				if (!current || data !== snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)
+					|| kinds.some(kind => !Array.isArray(current[kind])
+						|| JSON.stringify(ordered(current[kind])) !== JSON.stringify(ordered(snapshot[kind] ?? [])))) {
+					throw new Error("Workspace changed.");
+				}
+			} catch (error) {
+				freshnessFailure = true;
+				throw error;
+			}
+		}
 		try {
 			const worker = new Worker("blink/graph-worker.js");
 			graphWorker = worker;
@@ -820,7 +843,7 @@ function workspaceAssistant() {
 			});
 			let hits = resultData.hits;
 			if (semantic.checked && embeddingWorker && question.trim()) {
-				const docs = BlinkRetrieval.documents(scoped).slice(0, 150);
+				const docs = BlinkRetrieval.selectForEmbedding(BlinkRetrieval.documents(scoped), 150);
 				const vectors = Array(docs.length).fill(null);
 				const queryVector = (await embeddingRequest("embed", [question])).vectors[0];
 				let scope, hashes;
@@ -844,9 +867,9 @@ function workspaceAssistant() {
 				}
 				if (scope) await BlinkVectorStore.prune(scope, hashes);
 				semanticStatus.textContent = "Local semantic search ready. " + docs.length + " chunks searched.";
-				const semanticHits = docs.map((doc, index) => ({
+				const semanticHits = BlinkRetrieval.uniqueRecords(docs.map((doc, index) => ({
 					...doc, similarity: vectors[index].reduce((sum, value, i) => sum + value * queryVector[i], 0)
-				})).filter(hit => hit.similarity >= .35).sort((a, b) => b.similarity - a.similarity).slice(0, 10);
+				})).filter(hit => hit.similarity >= .35).sort((a, b) => b.similarity - a.similarity), 10);
 				const combined = new Map();
 				for (const [index, hit] of hits.entries()) combined.set(hit.type + ":" + hit.id, { ...hit, fusion: 1 / (60 + index) });
 				for (const [index, hit] of semanticHits.entries()) {
@@ -856,6 +879,7 @@ function workspaceAssistant() {
 				}
 				hits = [...combined.values()].sort((a, b) => b.fusion - a.fusion);
 			}
+			await verifySourcesAreCurrent();
 			if (version === requestVersion && data === snapshot && (demo || localStorage.getItem("token") === workspaceToken) && result.isConnected) {
 				const fact = resultData.facts;
 				const excludedCount = fact && /\b(problem|problems|solved)\b/i.test(question) && !selectedCategories.has("practice");
@@ -879,6 +903,7 @@ function workspaceAssistant() {
 						{ role: "user", content: "Question: " + question + "\n" + sourceText }
 					]);
 					const extracts = BlinkFacts.validateExtractive(response.text, sources);
+					await verifySourcesAreCurrent();
 					if (version === requestVersion && data === snapshot && (demo || localStorage.getItem("token") === workspaceToken) && result.isConnected) {
 						if (extracts) {
 							const panel = toolPanel("Local AI-selected excerpts");
@@ -898,7 +923,15 @@ function workspaceAssistant() {
 			}
 		} catch {
 			if (version === requestVersion && data === snapshot && (demo || localStorage.getItem("token") === workspaceToken) && result.isConnected) {
-				if (generating) {
+				if (!freshnessFailure) {
+					try { await verifySourcesAreCurrent(); } catch { /* Report the verification failure below. */ }
+				}
+				if (version !== requestVersion || data !== snapshot || !result.isConnected) return;
+				if (freshnessFailure) {
+					if (generating) generationStatus.textContent = "Local excerpts were discarded because the source records could not be verified.";
+					result.replaceChildren(element("p", "form-error", "Blink could not verify that these records are current. Reload the workspace and try again."));
+					return;
+				} else if (generating) {
 					generation.checked = false;
 					generationWorker?.terminate();
 					generationWorker = null;
@@ -954,6 +987,14 @@ function workspaceAssistant() {
 			result.replaceChildren(blinkMistakes());
 			animateWorkspace(result);
 		}),
+		toolButton("Open revision queue", () => {
+			result.replaceChildren(blinkRevisionQueue());
+			animateWorkspace(result);
+		}),
+		toolButton("Review application activity", () => {
+			result.replaceChildren(blinkApplicationActivity());
+			animateWorkspace(result);
+		}),
 		toolButton("Review note flashcards", () => {
 			result.replaceChildren(blinkFlashcards());
 			animateWorkspace(result);
@@ -965,6 +1006,11 @@ function workspaceAssistant() {
 		toolButton("Analyze job description", () => {
 			const chosen = select.input.value !== "" ? rounds[Number(select.input.value)] : rounds[0];
 			result.replaceChildren(blinkJobDescription(chosen?.item));
+			animateWorkspace(result);
+		}),
+		toolButton("Preview interview checklist", () => {
+			const chosen = select.input.value !== "" ? rounds[Number(select.input.value)] : rounds[0];
+			result.replaceChildren(blinkChecklistProposal(chosen));
 			animateWorkspace(result);
 		}),
 		toolButton("Draft a follow-up", () => {
@@ -1314,6 +1360,64 @@ function blinkMistakes() {
 	return panel;
 }
 
+function blinkRevisionQueue() {
+	const panel = toolPanel("Revision queue");
+	const today = calendarKey(offsetDate());
+	const previous = new Map(weakProblems().map(entry => [entryId(entry.item), entry.count]));
+	const items = data.practice.filter(item => item.reviewOn || item.reviews?.length).map(item => {
+		const days = item.reviewOn ? Math.floor((Date.parse(today + "T00:00:00Z") - Date.parse(item.reviewOn + "T00:00:00Z")) / 86400000) : 0;
+		const last = item.reviews?.at(-1);
+		const difficult = previous.get(entryId(item)) ?? 0;
+		return { item, days, last, difficult, priority: Math.max(0, days) + difficult * 3 + (last?.rating === "Forgot" ? 3 : 0) };
+	}).sort((a, b) => b.priority - a.priority || (a.item.reviewOn || "9999").localeCompare(b.item.reviewOn || "9999"));
+	panel.append(element("p", "tool-muted", "Priority is a simple guide based on overdue days and recent difficult recall, not a prediction of forgetting."));
+	if (!items.length) {
+		panel.append(element("p", "tool-muted", "Schedule a review or record a recall rating to build your queue."));
+		return panel;
+	}
+	const list = element("ul", "event-list");
+	for (const { item, days, last, difficult } of items) {
+		const row = element("li");
+		const details = [
+			days > 0 ? days + (days === 1 ? " day overdue" : " days overdue") : item.reviewOn ? "Review " + shortDate(item.reviewOn) : "",
+			last ? "Last recall: " + last.rating + " · " + shortDate(last.day) : "",
+			difficult ? difficult + " difficult recalls in the last 7 days" : ""
+		].filter(Boolean).join(" · ");
+		row.append(sourceLink("practice", item), element("span", "tool-muted", details));
+		list.append(row);
+	}
+	panel.append(list);
+	return panel;
+}
+
+function blinkApplicationActivity() {
+	const panel = toolPanel("Application activity");
+	const today = calendarKey(offsetDate());
+	const stagesList = element("ul", "event-list");
+	for (const stage of stages) {
+		const count = data.applications.filter(item => item.status === stage).length;
+		const row = element("li");
+		row.append(element("span", "", stage), element("strong", "", count));
+		stagesList.append(row);
+	}
+	panel.append(element("p", "tool-muted", "Counts reflect current application stages."), stagesList);
+	const due = data.applications.filter(item => !closed.includes(item.status) && item.followUpOn && item.followUpOn <= today)
+		.sort((a, b) => a.followUpOn.localeCompare(b.followUpOn));
+	panel.append(element("h3", "", "Follow-ups due"),
+		reportRows(due, "applications", item => formatActionDate(item.followUpOn), "No follow-ups due."));
+	const interviews = upcomingRounds(calendarKey(offsetDate(7)));
+	const list = element("ul", "event-list");
+	for (const { item, round } of interviews) {
+		const row = element("li");
+		row.append(sourceLink("applications", item, item.company + " · " + round.title),
+			element("span", "tool-muted", shortDate(round.date)));
+		list.append(row);
+	}
+	panel.append(element("h3", "", "Interviews in the next 7 days"),
+		list.children.length ? list : element("p", "tool-muted", "No interviews scheduled."));
+	return panel;
+}
+
 function blinkFollowUp(application) {
 	const panel = toolPanel("Follow-up draft");
 	if (!application) {
@@ -1448,5 +1552,75 @@ function blinkJobDescription(application) {
 		if (related.length) group.append(reportRows(related, "practice", item => item.platform, ""));
 		panel.append(group);
 	}
+	return panel;
+}
+
+function blinkChecklistProposal(selected) {
+	const panel = toolPanel("Interview checklist preview");
+	if (!selected) {
+		panel.append(element("p", "tool-muted", "Add a dated interview round and link practice problems first."));
+		return panel;
+	}
+	const { item, round } = selected;
+	const existing = new Set((round.tasks ?? []).map(task => task.text.trim().toLowerCase()));
+	const linked = (round.problemIds ?? []).map(id => data.practice.find(problem => entryId(problem) === String(id))).filter(Boolean);
+	const proposals = linked.map(problem => ({ problem, text: "Review " + problem.problem }))
+		.filter(proposal => !existing.has(proposal.text.toLowerCase()));
+	panel.append(element("p", "tool-muted", "Select any proposed tasks, then save them to " + item.company + " · " + round.title + "."),
+		sourceLink("applications", item));
+	if (!proposals.length) {
+		panel.append(element("p", "tool-muted", "No new tasks are available from linked problems."));
+		return panel;
+	}
+	const choices = proposals.map(proposal => {
+		const checkbox = element("input");
+		checkbox.type = "checkbox";
+		const label = element("label", "semantic-toggle");
+		label.append(checkbox, element("span", "", proposal.text));
+		const line = element("div", "proposal-row");
+		line.append(label, sourceLink("practice", proposal.problem, "Open problem"));
+		panel.append(line);
+		return { ...proposal, checkbox };
+	});
+	const status = statusText();
+	const save = toolButton("Add selected tasks", async () => {
+		const chosen = choices.filter(choice => choice.checkbox.checked);
+		if (!chosen.length) { status.textContent = "Select at least one task."; return; }
+		save.disabled = true;
+		try {
+			const [list, practice] = demo ? [data.applications, data.practice] : await Promise.all([
+				devtrackRequest("/applications", { authenticated: true }),
+				devtrackRequest("/dsa", { authenticated: true })
+			]);
+			const current = list.find(entry => entryId(entry) === entryId(item));
+			const target = current?.rounds?.find(entry => String(entry._id) === String(round._id));
+			if (!target) throw new Error("This interview is no longer available.");
+			if (!demo && current.__v !== item.__v) throw new Error("This application changed. Reload the workspace and review the tasks again.");
+			if (chosen.some(choice => !practice.some(problem => entryId(problem) === entryId(choice.problem))
+				|| !target.problemIds?.includes(entryId(choice.problem)))) {
+				throw new Error("A linked problem is no longer available. Reload and review the tasks again.");
+			}
+			const names = new Set((target.tasks ?? []).map(task => task.text.trim().toLowerCase()));
+			const additions = chosen.filter(choice => !names.has(choice.text.toLowerCase()));
+			if (!additions.length) throw new Error("Those tasks have already been added.");
+			if ((target.tasks?.length ?? 0) + additions.length > 30) throw new Error("An interview can contain up to 30 checklist tasks.");
+			const rounds = current.rounds.map(entry => ({
+				_id: entry._id, title: entry.title, date: entry.date ?? "", notes: entry.notes ?? "",
+				problemIds: entry.problemIds ?? [],
+				tasks: String(entry._id) === String(round._id)
+					? [...(entry.tasks ?? []), ...additions.map(choice => ({ text: choice.text, done: false }))]
+					: entry.tasks ?? []
+			}));
+			const payload = { rounds, ...(!demo && { roundVersion: current.__v }) };
+			const updated = await writeEntry("applications", current, payload);
+			updateDataset("applications", updated);
+			status.textContent = additions.length + (additions.length === 1 ? " task added." : " tasks added.");
+			announce("Interview checklist updated.");
+		} catch (error) {
+			status.textContent = error.message;
+			save.disabled = false;
+		}
+	}, true);
+	panel.append(save, status);
 	return panel;
 }

@@ -20,8 +20,11 @@ async function main() {
 	const vectors = output.tolist();
 	const docs = pairs.map(([content], index) => ({ type: "practice", id: String(index), title: "Record " + index, field: "notes", content }));
 	const totals = { lexical: 0, semantic: 0, hybrid: 0 };
+	const semanticMisses = [];
 	const fusionWeights = [0.25, 0.5, 1, 2, 4, 10];
 	const trials = Object.fromEntries(fusionWeights.map(weight => [weight, 0]));
+	const grid = Object.fromEntries([0, .1, .15, .2, .25, .3, .35].flatMap(threshold => [0.1, 0.25, 0.5, 1, 2, 4].map(weight => [threshold + ":" + weight, 0])));
+	const linear = Object.fromEntries([0, .02, .05, .1, .2, .4].map(weight => [weight, 0]));
 	for (let index = 0; index < pairs.length; index++) {
 		const query = vectors[2 * index + 1];
 		const ranked = pairs.map((_, other) => ({
@@ -30,8 +33,23 @@ async function main() {
 		})).sort((a, b) => b.score - a.score);
 		const lexical = blink.search(pairs[index][1], docs, 50);
 		const contains = rows => rows.slice(0, 5).some(row => row.id === String(index));
+		const lexicalById = new Map(lexical.map(hit => [hit.id, hit.score]));
+		const maxLexical = Math.max(1, ...lexical.map(hit => hit.score));
+		for (const weight of [0, .02, .05, .1, .2, .4]) {
+			const order = ranked.map(hit => ({ id: hit.id, score: hit.score + weight * (lexicalById.get(hit.id) ?? 0) / maxLexical }))
+				.sort((a, b) => b.score - a.score);
+			linear[weight] += Number(contains(order));
+		}
 		totals.lexical += Number(contains(lexical));
 		totals.semantic += Number(contains(ranked));
+		if (!contains(ranked)) semanticMisses.push({ query: pairs[index][1], expected: pairs[index][0], nearest: ranked.slice(0, 5).map(hit => ({ text: pairs[Number(hit.id)][0], similarity: Number(hit.score.toFixed(3)) })) });
+		for (const threshold of [0, .1, .15, .2, .25, .3, .35]) for (const weight of [0.1, 0.25, 0.5, 1, 2, 4]) {
+			const combined = new Map();
+			lexical.forEach((hit, rank) => combined.set(hit.id, (combined.get(hit.id) ?? 0) + 1 / (60 + rank)));
+			ranked.slice(0, 10).filter(hit => hit.score >= threshold).forEach((hit, rank) =>
+				combined.set(hit.id, (combined.get(hit.id) ?? 0) + weight / (60 + rank)));
+			grid[threshold + ":" + weight] += Number([...combined].sort((a, b) => b[1] - a[1]).slice(0, 5).some(([id]) => id === String(index)));
+		}
 		for (const weight of fusionWeights) {
 			const combined = new Map();
 			lexical.forEach((hit, rank) => combined.set(hit.id, (combined.get(hit.id) ?? 0) + 1 / (60 + rank)));
@@ -50,7 +68,7 @@ async function main() {
 		for (const threshold of thresholds) falsePositiveQueries[threshold] += Number(highest >= threshold);
 	}
 	console.log(JSON.stringify({ total: pairs.length, recallAt5: totals, fusionWeights: trials,
-		unrelatedQueries: negatives.length, falsePositiveQueries, dimensions: output.dims[1] }, null, 2));
+		unrelatedQueries: negatives.length, falsePositiveQueries, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, semanticMisses, dimensions: output.dims[1] }, null, 2));
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

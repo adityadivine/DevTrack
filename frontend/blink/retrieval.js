@@ -53,6 +53,38 @@ const BlinkRetrieval = (() => {
 		return result;
 	}
 
+	function uniqueRecords(ranked, limit = 12) {
+		const seen = new Set();
+		return ranked.filter(item => {
+			const key = item.type + ":" + item.id;
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		}).slice(0, limit);
+	}
+
+	function selectForEmbedding(docs, limit = 150) {
+		const categories = new Map();
+		for (const doc of docs) {
+			if (!categories.has(doc.type)) categories.set(doc.type, new Map());
+			const records = categories.get(doc.type);
+			const id = String(doc.id);
+			if (!records.has(id)) records.set(id, []);
+			records.get(id).push(doc);
+		}
+		const queues = [...categories.values()].map(records => [...records.values()]);
+		const selected = [];
+		while (selected.length < limit && queues.some(queue => queue.length)) {
+			for (const queue of queues) {
+				if (!queue.length || selected.length >= limit) continue;
+				const chunks = queue.shift();
+				selected.push(chunks.shift());
+				if (chunks.length) queue.push(chunks);
+			}
+		}
+		return selected;
+	}
+
 	function search(query, docs, limit = 12) {
 		const terms = [...new Set(tokens(query))];
 		if (!terms.length || !docs.length) return [];
@@ -64,7 +96,7 @@ const BlinkRetrieval = (() => {
 		});
 		const average = indexed.reduce((sum, item) => sum + item.length, 0) / indexed.length || 1;
 		const frequency = new Map(terms.map(term => [term, indexed.filter(item => item.counts.has(term)).length]));
-		return indexed.map(item => {
+		const ranked = indexed.map(item => {
 			let score = 0;
 			const matched = [];
 			for (const term of terms) {
@@ -75,9 +107,10 @@ const BlinkRetrieval = (() => {
 				score += idf * count * 2.2 / (count + 1.2 * (.25 + .75 * item.length / average));
 			}
 			return { ...item.doc, score, matched };
-		}).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+		}).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
+		return uniqueRecords(ranked, limit);
 	}
-	return { tokens, documents, search };
+	return { tokens, documents, search, uniqueRecords, selectForEmbedding };
 })();
 if (typeof module !== "undefined") module.exports = BlinkRetrieval;
 if (typeof self !== "undefined") self.BlinkRetrieval = BlinkRetrieval;
