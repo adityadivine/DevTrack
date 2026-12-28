@@ -546,7 +546,7 @@ function workspaceAssistant() {
 			cacheStatus.textContent = error.message;
 		}
 	});
-	const semanticStatus = statusText("Enabling downloads the Apache-2.0 MiniLM model (about 24 MB, plus runtime assets) from Hugging Face and a CDN. Your records stay on this device.");
+	const semanticStatus = statusText("Enabling downloads the Apache-2.0 MiniLM model (about 24 MB, plus runtime assets) from Hugging Face and a CDN. Your records stay on this device. Similarity is approximate; check linked records for relevance.");
 	let embeddingWorker;
 	let generationWorker;
 	let graphWorker;
@@ -609,7 +609,7 @@ function workspaceAssistant() {
 		try {
 			embeddingWorker = new Worker("blink/embedding-worker.js", { type: "module" });
 			await embeddingRequest("load");
-			if (semantic.checked && semantic.isConnected) semanticStatus.textContent = "Local model ready. Semantic search uses up to 150 document chunks and keeps embeddings in memory for each search.";
+			if (semantic.checked && semantic.isConnected) semanticStatus.textContent = "Local model ready. Searches up to 150 chunks. Similar matches may be unrelated; check their sources.";
 			else { embeddingWorker?.terminate(); embeddingWorker = null; }
 		} catch (error) {
 			embeddingWorker?.terminate();
@@ -889,7 +889,7 @@ function workspaceAssistant() {
 					if (scope) await BlinkVectorStore.save(scope, indices.map(index => ({ hash: hashes[index], vector: vectors[index] })));
 				}
 				if (scope) await BlinkVectorStore.prune(scope, hashes);
-				semanticStatus.textContent = "Local semantic search ready. " + docs.length + " chunks searched.";
+				semanticStatus.textContent = "Local semantic search ready. " + docs.length + " chunks searched. Similar matches may be unrelated; check their sources.";
 				const semanticHits = BlinkRetrieval.uniqueRecords(docs.map((doc, index) => ({
 					...doc, similarity: vectors[index].reduce((sum, value, i) => sum + value * queryVector[i], 0)
 				})).filter(hit => hit.similarity >= .35).sort((a, b) => b.similarity - a.similarity), 10);
