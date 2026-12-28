@@ -44,15 +44,25 @@ The demo starts with sample records and saves edits in the current browser. Sign
 | --- | --- |
 | `PORT` | HTTP port. Defaults to `3000`. |
 | `MONGODB_URI` | MongoDB connection string. Defaults to `mongodb://127.0.0.1:27017/devtrack`. |
-| `JWT_SECRET` | Session signing secret. A random per-process value is used locally when omitted. Production requires a unique secret of at least 32 bytes. |
-| `JWT_EXPIRES_IN` | Sign-in token lifetime. Defaults to `1d`. |
-| `GOOGLE_CLIENT_ID` | Optional web OAuth client ID. Configure the frontend origin in your Google application to enable Google sign-in. |
+| `JWT_SECRET` | Legacy bearer-token signing secret. A random per-process value is used locally when omitted. Production requires a unique secret of at least 32 bytes. |
+| `JWT_EXPIRES_IN` | Legacy bearer-token lifetime. Defaults to `1d`. |
+| `APP_ORIGIN` | Public origin used in email verification and password recovery links. Defaults to `http://localhost:3000`. |
+| `SESSION_TTL_DAYS` | Browser session lifetime from 1 to 90 days. Defaults to `7`. |
+| `GOOGLE_CLIENT_ID` | Optional web OAuth client ID. Configure the frontend origin in your Google application to enable Google sign-in and account linking. |
 | `CORS_ORIGINS` | Comma-separated allowlist for a separately hosted frontend. The local static frontend can run on port 5500 with the API on port 3000. |
 | `TRUST_PROXY_HOPS` | Number of trusted reverse-proxy hops, from 0 to 5. Defaults to 0. Set this only after verifying the deployment topology and blocking direct access to the app server. |
+| `MAIL_ENDPOINT`, `MAIL_API_KEY`, `MAIL_FROM` | Optional HTTP email delivery for verification and recovery links. Unset means messages are not sent. |
+| `DEVTRACK_DEV_MAIL` | Non-production only: set to `1` to write account emails to the gitignored `backend/.mail-outbox` directory instead of sending them. |
+| `DEVTRACK_AUTH_TOKEN_RESPONSE` | Non-production test hook: set to `1` to include verification and recovery tokens in API responses. Never enable in production. |
+| `DEVTRACK_TEST_RATE_LIMITS` | Automated-test hook: set to `1` to relax per-IP registration and recovery budgets. Ignored when `NODE_ENV=production`. |
 
 Copy the settings from [backend/.env.example](backend/.env.example). Keep credentials in your local environment.
 
-Registration and sign-in have per-IP, per-process request limits; successful sign-ins do not count against the failed-attempt budget. The default in-memory counters reset on restart and are not shared between instances; use an appropriately configured gateway for production-wide limits. Client IP identification behind a proxy depends on the verified proxy configuration; a wrong hop count can make addresses unreliable. See [Express proxy guidance](https://expressjs.com/en/security/proxies/) and [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit).
+Same-origin sign-in creates a revocable server session in MongoDB. The session token is stored in a secure, HTTP-only, SameSite=Lax cookie; a readable CSRF cookie is paired with it, and writes require the matching `X-CSRF-Token` header. The separately hosted port-5500 frontend and older API clients continue to use legacy bearer tokens, which can be invalidated from the account page with **Sign out everywhere**. Browser session tokens are sent automatically by same-origin requests, so there is no session token in `localStorage` for the same-origin app.
+
+Open **Account** in the workspace sidebar to review active sessions, revoke individual sessions, export workspace data, link or unlink Google (only with a matching verified email), and delete the account. **Forgot your password?** starts a single-use recovery link at `recovery.html`; verification links open `verify.html`. Email delivery is optional and disabled unless the `MAIL_*` settings are configured. Password resets revoke all existing sessions and legacy tokens for the account.
+
+Registration, sign-in and recovery have per-IP, per-process request limits; successful sign-ins do not count against the failed-attempt budget. The default in-memory counters reset on restart and are not shared between instances; use an appropriately configured gateway for production-wide limits. Client IP identification behind a proxy depends on the verified proxy configuration; a wrong hop count can make addresses unreliable. See [Express proxy guidance](https://expressjs.com/en/security/proxies/) and [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit).
 
 ## Test the project
 
@@ -63,10 +73,21 @@ npm --prefix backend run check
 npm --prefix backend test
 ```
 
-For integration tests, run DevTrack against a **disposable MongoDB database**, then point the test suite to that server. The suite creates synthetic accounts and exercises persistence, review scheduling, timeline history, and cross-account isolation.
+For integration tests, run DevTrack against a **disposable MongoDB database**, then point the test suite to that server. The suite creates synthetic accounts and exercises persistence, review scheduling, timeline history, account lifecycle and cross-account isolation. The suite registers more accounts than the production per-IP registration budget allows from one loopback address, so the test server needs the non-production test hooks enabled:
 
 ```powershell
+# In the server terminal (development mode, disposable database):
+$env:NODE_ENV = 'development'
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/devtrack_test'
+$env:DEVTRACK_AUTH_TOKEN_RESPONSE = '1'
+$env:DEVTRACK_TEST_RATE_LIMITS = '1'
+npm --prefix backend run dev
+
+# In the test terminal:
 $env:DEVTRACK_TEST_URL = 'http://127.0.0.1:3000'
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/devtrack_test'
+$env:BLINK_BROWSER_MODULE = "$PWD\backend\node_modules\playwright-core"
+$env:BLINK_BROWSER_EXECUTABLE = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 npm --prefix backend test
 ```
 
@@ -78,9 +99,9 @@ The optional browser regression tests use the installed `playwright-core` develo
 
 DevTrack uses HTML, CSS, and browser JavaScript. Express serves the app and authenticated API, and Mongoose persists account-scoped records. Study sheets and interview rounds reference existing practice records, so progress stays in sync across views.
 
-The versioned read endpoints `/api/v1/practice`, `/api/v1/applications`, and `/api/v1/sheets` accept a bearer token and return `{ items, nextCursor }`. Use `limit` from 1 to 100 (default 50), then pass the returned `cursor` to request the next page. Pages are ordered by descending stable record ID and are owner-scoped. They are not a transactionally frozen snapshot if records change while paging. The current dashboard and legacy endpoints still load complete lists.
+The versioned read endpoints `/api/v1/practice`, `/api/v1/applications`, and `/api/v1/sheets` accept a bearer token or session cookie and return `{ items, nextCursor }`. Use `limit` from 1 to 100 (default 50), then pass the returned `cursor` to request the next page. Pages are ordered by descending stable record ID and are owner-scoped. They are not a transactionally frozen snapshot if records change while paging. The current dashboard and legacy endpoints still load complete lists.
 
-Use **Export workspace** in the sidebar to download your account profile, practice records, applications and study sheets as JSON. The file contains private notes and other workspace details; store it carefully. Demo exports contain only demo records. The export excludes credentials, and the profile and record collections are fetched separately, so concurrent edits may not appear as a single atomic snapshot. JSON re-import is not yet available.
+Use **Export workspace** in the sidebar or **Export workspace JSON** on the account page to download your account profile, practice records, applications and study sheets as JSON. The file contains private notes and other workspace details; store it carefully. Demo exports contain only demo records. The export excludes credentials, and the profile and record collections are queried separately, so concurrent edits may not appear as a single atomic snapshot. JSON re-import is not yet available.
 
 **Export calendar** downloads an `.ics` file with dated reviews, open-application follow-ups and interview rounds as all-day events. Event titles include problem and company names, so check the privacy settings of any calendar you import into. This is a snapshot, not a live sync; export again after dates change.
 

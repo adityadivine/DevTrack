@@ -3,7 +3,10 @@ const registerForm = document.getElementById("register-form");
 const authForm = loginForm || registerForm;
 
 function completeSignIn(result) {
-	localStorage.setItem("token", result.token);
+	// Same-origin sessions live in an HttpOnly cookie with CSRF protection.
+	// The static port-5500 frontend and older API clients keep using a bearer token.
+	if (result?.token && !(devtrackSameOrigin && result.sessionExpiresAt)) localStorage.setItem("token", result.token);
+	else localStorage.removeItem("token");
 	location.assign("dashboard.html");
 }
 

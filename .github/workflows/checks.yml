@@ -23,6 +23,10 @@ jobs:
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/devtrack_ci
       DEVTRACK_TEST_URL: http://127.0.0.1:3000
+      # Non-production test hooks used to exercise verification and recovery flows
+      # and to register many synthetic accounts from the CI loopback address.
+      DEVTRACK_AUTH_TOKEN_RESPONSE: "1"
+      DEVTRACK_TEST_RATE_LIMITS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

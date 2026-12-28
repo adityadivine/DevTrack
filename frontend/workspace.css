@@ -117,7 +117,7 @@ dialog::backdrop { background: #0a0b0dcc; }
   .shell { display: block; }
   .rail { position: static; min-height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 10px 16px; gap: 7px; }
   .rail nav { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; }
-  .rail-end { display: flex; grid-column: 2; grid-row: 1; }
+  .rail-end { display: flex; flex-wrap: wrap; justify-content: flex-end; grid-column: 2; grid-row: 1; min-width: 0; }
   .top { min-height: 49px; }
 }
 @media (max-width: 650px) {

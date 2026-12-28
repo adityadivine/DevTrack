@@ -36,6 +36,23 @@ body { min-height: 100vh; }
 .account-panel [type="submit"] { margin-top: 8px; }
 .password-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
 #password-hint { font-size: 13px; color: var(--muted); }
+.account-page { align-items: start; }
+.account-sections { display: grid; gap: 16px; }
+.account-panel h2 { font-size: 19px; margin-bottom: 8px; }
+.account-facts { display: grid; gap: 7px; margin: 10px 0 14px; }
+.account-facts > div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 7px; }
+.account-facts dt { color: var(--muted); }
+.account-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.account-panel .status { margin-top: 10px; color: var(--muted); }
+.account-panel .danger-panel { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.danger-button { border-color: var(--danger); color: var(--danger); }
+.session-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0; }
+.session-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 7px; padding: 9px 11px; font-size: 13px; }
+.field-hint { margin: -2px 0 4px; font-size: 13px; }
+#delete-dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); padding: 20px; max-width: min(440px, calc(100% - 32px)); }
+#delete-dialog::backdrop { background: #0009; }
+#delete-dialog .dialog-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 @media (max-width: 690px) {
   .opening, .account-layout { grid-template-columns: minmax(0, 1fr); gap: 25px; }
   .site-header { gap: 8px; }

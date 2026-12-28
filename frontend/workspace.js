@@ -285,12 +285,13 @@ async function exportWorkspace() {
 	button.disabled = true;
 	try {
 		if (!data) throw new Error("Load the workspace before exporting.");
-		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey)) : Object.fromEntries(await Promise.all([
-			["practice", "/dsa"], ["applications", "/applications"], ["sheets", "/sheets"], ["account", "/api/account"]
-		].map(async ([kind, route]) => [kind, await devtrackRequest(route, { authenticated: true })])));
+		const snapshot = demo ? JSON.parse(localStorage.getItem(demoKey))
+			: await devtrackRequest("/api/v1/account/export", { authenticated: true });
 		if (!snapshot || (!demo && localStorage.getItem("token") !== workspaceToken)) throw new Error("Your workspace changed. Sign in and try again.");
-		const records = Object.fromEntries(["practice", "applications", "sheets"].map(kind => [kind, snapshot[kind] ?? []]));
-		const payload = { format: "devtrack-workspace", version: 1, exportedAt: new Date().toISOString(), demo,
+		const records = demo
+			? Object.fromEntries(["practice", "applications", "sheets"].map(kind => [kind, snapshot[kind] ?? []]))
+			: snapshot.records;
+		const payload = { format: "devtrack-workspace", version: 1, exportedAt: snapshot.exportedAt ?? new Date().toISOString(), demo,
 			account: demo ? null : snapshot.account, records };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
 		const link = element("a");
@@ -714,7 +715,7 @@ document.querySelectorAll("[data-close]").forEach(button => {
 }));
 
 function init() {
-	if (!demo && !localStorage.getItem("token")) {
+	if (!demo && !localStorage.getItem("token") && !devtrackSameOrigin) {
 		location.replace("login.html");
 		return;
 	}
@@ -745,6 +746,8 @@ function init() {
 		event.preventDefault();
 		closeBlinkModels();
 		data = undefined;
+		try { await devtrackRequest("/api/v1/auth/logout", { method: "POST", authenticated: true }); }
+		catch { /* The session may already be revoked or expired. */ }
 		try { await BlinkVectorStore.clear(); } catch { /* Storage may be unavailable. */ }
 		localStorage.removeItem("token");
 		location.assign("login.html");
