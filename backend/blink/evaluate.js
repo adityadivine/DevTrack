@@ -30,6 +30,8 @@ async function main() {
 	const trials = Object.fromEntries(fusionWeights.map(weight => [weight, 0]));
 	const grid = Object.fromEntries([0, .1, .15, .2, .25, .3, .35, .4, .45, .5, .55, .6].flatMap(threshold => [0.1, 0.25, 0.5, 1, 2, 4].map(weight => [threshold + ":" + weight, 0])));
 	const linear = Object.fromEntries([0, .02, .05, .1, .2, .4].map(weight => [weight, 0]));
+	const margins = [0, .03, .06, .1];
+	const confidence = Object.fromEntries([.25, .35, .45, .55].flatMap(threshold => margins.map(margin => [threshold + ":" + margin, { recall: 0, unrelatedAccepted: 0 }])));
 	for (let index = 0; index < pairs.length; index++) {
 		const query = vectors[2 * index + 1];
 		const ranked = pairs.map((_, other) => ({
@@ -38,6 +40,14 @@ async function main() {
 		})).sort((a, b) => b.score - a.score);
 		const lexical = blink.search(pairs[index][1], docs, 50);
 		const contains = rows => rows.slice(0, 5).some(row => row.id === String(index));
+		for (const threshold of [.25, .35, .45, .55]) for (const margin of margins) {
+			const combined = new Map();
+			lexical.forEach((hit, rank) => combined.set(hit.id, 1 / (60 + rank)));
+			if (ranked[0].score >= threshold && ranked[0].score - ranked[1].score >= margin) {
+				ranked.slice(0, 10).filter(hit => hit.score >= threshold).forEach((hit, rank) => combined.set(hit.id, (combined.get(hit.id) ?? 0) + 1 / (60 + rank)));
+			}
+			confidence[threshold + ":" + margin].recall += Number([...combined].sort((a, b) => b[1] - a[1]).slice(0, 5).some(([id]) => id === String(index)));
+		}
 		const variantRanks = [];
 		for (let variant = 0; variant < queryVariants.length; variant++) {
 			const vector = expandedVectors[index * queryVariants.length + variant];
@@ -83,12 +93,15 @@ async function main() {
 	const falsePositiveQueries = Object.fromEntries(thresholds.map(threshold => [threshold, 0]));
 	for (let index = 0; index < negatives.length; index++) {
 		const query = vectors[pairs.length * 2 + index];
-		const highest = Math.max(...pairs.map((_, other) =>
-			query.reduce((sum, value, position) => sum + value * vectors[2 * other][position], 0)));
+		const similarities = pairs.map((_, other) => query.reduce((sum, value, position) => sum + value * vectors[2 * other][position], 0)).sort((a, b) => b - a);
+		const highest = similarities[0];
 		for (const threshold of thresholds) falsePositiveQueries[threshold] += Number(highest >= threshold);
+		for (const threshold of [.25, .35, .45, .55]) for (const margin of margins) {
+			confidence[threshold + ":" + margin].unrelatedAccepted += Number(highest >= threshold && highest - similarities[1] >= margin);
+		}
 	}
 	console.log(JSON.stringify({ total: pairs.length, recallAt5: totals, fusionWeights: trials,
-		unrelatedQueries: negatives.length, falsePositiveQueries, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, expansionRecall, ensembleRecall, semanticMisses, dimensions: output.dims[1] }, null, 2));
+		unrelatedQueries: negatives.length, falsePositiveQueries, confidence, bestGrid: Object.entries(grid).sort((a, b) => b[1] - a[1]).slice(0, 8), linear, expansionRecall, ensembleRecall, semanticMisses, dimensions: output.dims[1] }, null, 2));
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1; });
