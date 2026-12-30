@@ -61,7 +61,9 @@ const userSchema = new mongoose.Schema({
 	googleId: { type: String, unique: true, sparse: true },
 	emailVerifiedAt: Date,
 	// Incremented to revoke stateless legacy tokens that predate server sessions.
-	tokenVersion: { type: Number, default: 0 }
+	tokenVersion: { type: Number, default: 0 },
+	// Incremented by transactional workspace restores to serialize imports per owner.
+	workspaceRevision: { type: Number, default: 0 }
 }, { timestamps: true });
 
 const User = mongoose.model("User", userSchema);
@@ -276,7 +278,20 @@ app.use(express.static(path.join(__dirname, "..", "frontend")));
 
 // ===================== GOOGLE CLIENT =====================
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+// GOOGLE_CERTS_URL is a non-production test hook for exercising the real
+// google-auth-library verification path against a local certificate endpoint.
+const googleCertsUrl = process.env.GOOGLE_CERTS_URL || "";
+if (production && googleCertsUrl) throw new Error("GOOGLE_CERTS_URL is disabled in production");
+if (googleCertsUrl && !(URL.canParse(googleCertsUrl) && ["http:", "https:"].includes(new URL(googleCertsUrl).protocol))) {
+	throw new Error("GOOGLE_CERTS_URL must be an http(s) URL");
+}
+const client = new OAuth2Client({
+	clientId: process.env.GOOGLE_CLIENT_ID || undefined,
+	...(googleCertsUrl && { endpoints: {
+		oauth2FederatedSignonPemCertsUrl: googleCertsUrl,
+		oauth2FederatedSignonJwkCertsUrl: googleCertsUrl
+	} })
+});
 
 // ===================== SERVER =====================
 
@@ -327,8 +342,27 @@ app.get("/api/config", (req, res) => {
 
 // ===================== REGISTER =====================
 
-const registrationLimiter = createAuthLimiter({ limit: testRateLimits ? 10000 : 30, windowMs: 60 * 60 * 1000 });
-const signInLimiter = createAuthLimiter({ skipSuccessfulRequests: true });
+// Authentication throttles are stored in MongoDB so every API process shares
+// one budget per client. Expired counters are removed by the TTL index.
+const rateLimitSchema = new mongoose.Schema({
+	_id: { type: String, required: true },
+	count: { type: Number, required: true },
+	resetAt: { type: Date, required: true },
+	updatedAt: Date
+}, { versionKey: false, collection: "authratelimits" });
+rateLimitSchema.index({ resetAt: 1 }, { expireAfterSeconds: 0 });
+const RateLimitCounter = mongoose.model("RateLimitCounter", rateLimitSchema);
+function rateLimitCollection() {
+	return mongoose.connection.readyState === 1
+		? mongoose.connection.collection(RateLimitCounter.collection.name)
+		: null;
+}
+function authLimiter(options) {
+	return createAuthLimiter({ ...options, getCollection: rateLimitCollection, prefix: options.prefix });
+}
+
+const registrationLimiter = authLimiter({ prefix: "register", limit: testRateLimits ? 10000 : 30, windowMs: 60 * 60 * 1000 });
+const signInLimiter = authLimiter({ prefix: "signin", limit: testRateLimits ? 10000 : 20, skipSuccessfulRequests: true });
 
 app.post("/register", registrationLimiter, async (req, res) => {
 	try {
@@ -522,8 +556,8 @@ app.get("/api/account", authMiddleware, async (req, res, next) => {
 
 // ===================== SESSION AND ACCOUNT LIFECYCLE =====================
 
-const recoveryLimiter = createAuthLimiter({ limit: testRateLimits ? 10000 : 10, windowMs: 60 * 60 * 1000 });
-const confirmLimiter = createAuthLimiter({ limit: testRateLimits ? 10000 : 30, windowMs: 15 * 60 * 1000 });
+const recoveryLimiter = authLimiter({ prefix: "recovery", limit: testRateLimits ? 10000 : 10, windowMs: 60 * 60 * 1000 });
+const confirmLimiter = authLimiter({ prefix: "confirm", limit: testRateLimits ? 10000 : 30, windowMs: 15 * 60 * 1000 });
 
 app.get("/api/v1/auth/sessions", authMiddleware, async (req, res, next) => {
 	try {
@@ -662,18 +696,82 @@ app.post("/api/v1/auth/recovery/confirm", confirmLimiter, async (req, res, next)
 	} catch (error) { next(error); }
 });
 
+// Replica-set and sharded deployments support snapshot transactions. Standalone
+// servers keep the per-query/per-record fallback and report `atomic: false`.
+let transactionSupport;
+function supportsTransactions() {
+	if (!transactionSupport) {
+		transactionSupport = (async () => {
+			try {
+				const client = mongoose.connection.getClient();
+				if (!client) return false;
+				const hello = await client.db("admin").command({ hello: 1 });
+				return Boolean(hello.setName || hello.msg === "isdbgrid");
+			} catch {
+				transactionSupport = undefined;
+				return false;
+			}
+		})();
+	}
+	return transactionSupport;
+}
+
+class ImportValidationError extends Error {}
+
+async function createWithSession(Model, document, session) {
+	if (!session) return Model.create(document);
+	const [created] = await Model.create([document], { session });
+	return created;
+}
+
+async function readAccountSnapshot(userId, session) {
+	const one = async (Model, select) => {
+		const query = Model.findById(userId).select(select);
+		if (session) query.session(session);
+		return query.lean();
+	};
+	const many = async Model => {
+		const query = Model.find({ userId }).sort({ createdAt: -1 });
+		if (session) query.session(session);
+		return query.lean();
+	};
+	if (session) {
+		return {
+			user: await one(User, "name email provider emailVerifiedAt googleId createdAt updatedAt"),
+			practice: await many(DSA),
+			applications: await many(Application),
+			sheets: await many(Sheet)
+		};
+	}
+	const [user, practice, applications, sheets] = await Promise.all([
+		one(User, "name email provider emailVerifiedAt googleId createdAt updatedAt"),
+		many(DSA),
+		many(Application),
+		many(Sheet)
+	]);
+	return { user, practice, applications, sheets };
+}
+
 app.get("/api/v1/account/export", authMiddleware, async (req, res, next) => {
 	try {
 		const userId = req.user.userId;
-		const [user, practice, applications, sheets] = await Promise.all([
-			User.findById(userId).select("name email provider emailVerifiedAt googleId createdAt updatedAt").lean(),
-			DSA.find({ userId }).sort({ createdAt: -1 }).lean(),
-			Application.find({ userId }).sort({ createdAt: -1 }).lean(),
-			Sheet.find({ userId }).sort({ createdAt: -1 }).lean()
-		]);
+		let snapshot;
+		let atomic = false;
+		if (await supportsTransactions()) {
+			const session = await mongoose.startSession();
+			try {
+				await session.withTransaction(async () => {
+					snapshot = await readAccountSnapshot(userId, session);
+				}, { readConcern: { level: "snapshot" }, readPreference: "primary" });
+				atomic = true;
+			} finally { await session.endSession(); }
+		} else {
+			snapshot = await readAccountSnapshot(userId, null);
+		}
+		const { user, practice, applications, sheets } = snapshot;
 		if (!user) return res.status(404).json({ error: "Account not found." });
 		res.json({
-			format: "devtrack-account-export", version: 1, exportedAt: new Date().toISOString(),
+			format: "devtrack-account-export", version: 1, exportedAt: new Date().toISOString(), atomic,
 			account: {
 				name: user.name, email: user.email, provider: user.provider,
 				emailVerified: Boolean(user.emailVerifiedAt), googleLinked: Boolean(user.googleId),
@@ -684,104 +782,154 @@ app.get("/api/v1/account/export", authMiddleware, async (req, res, next) => {
 	} catch (error) { next(error); }
 });
 
+async function executeImport({ userId, payload, session }) {
+	const load = async (Model, select) => {
+		const query = Model.find({ userId }).select(select);
+		if (session) query.session(session);
+		return query.lean();
+	};
+	let practice, applications, sheets;
+	if (session) {
+		practice = await load(DSA, "_id problem platform");
+		applications = await load(Application, "_id company role");
+		sheets = await load(Sheet, "_id title");
+	} else {
+		[practice, applications, sheets] = await Promise.all([
+			load(DSA, "_id problem platform"),
+			load(Application, "_id company role"),
+			load(Sheet, "_id title")
+		]);
+	}
+	let plan;
+	try { plan = DevTrackImport.planWorkspaceImport(payload, { practice, applications, sheets }); }
+	catch (error) { throw new ImportValidationError(error.message); }
+
+	const imported = { practice: 0, applications: 0, sheets: 0 };
+	const duplicates = {
+		practice: plan.collections.practice.duplicates.length,
+		applications: plan.collections.applications.duplicates.length,
+		sheets: plan.collections.sheets.duplicates.length
+	};
+	const rejected = [];
+	for (const kind of DevTrackImport.collections) {
+		for (const item of plan.collections[kind].rejected) rejected.push({ kind, ...item });
+	}
+	const now = new Date();
+	const nowIso = now.toISOString();
+	const idMap = new Map();
+	const validPracticeIds = new Set(practice.map(item => String(item._id)));
+	const practiceByReadyIndex = new Map();
+	let droppedLinks = 0;
+	const handleRecordError = (error, entry) => {
+		// Inside a transaction a non-validation write error has already aborted the
+		// transaction, so let it roll back instead of pretending a partial import.
+		if (session && error?.name !== "ValidationError") throw error;
+		rejected.push({ ...entry, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
+	};
+
+	for (const duplicate of plan.collections.practice.duplicates) {
+		if (duplicate.match !== "existing" || !duplicate.targetId) continue;
+		for (const sourceId of duplicate.sourceIds) idMap.set(sourceId, duplicate.targetId);
+	}
+	for (const [readyIndex, entry] of plan.collections.practice.ready.entries()) {
+		try {
+			const created = await createWithSession(DSA, {
+				...entry.record,
+				solvedAt: entry.record.state === "Solved"
+					? entry.record.solvedAt ? new Date(entry.record.solvedAt) : now : null,
+				userId
+			}, session);
+			imported.practice++;
+			practiceByReadyIndex.set(readyIndex, String(created._id));
+			validPracticeIds.add(String(created._id));
+			for (const sourceId of entry.sourceIds) idMap.set(sourceId, String(created._id));
+		} catch (error) {
+			handleRecordError(error, { kind: "practice", index: entry.index, label: entry.label });
+		}
+	}
+	for (const duplicate of plan.collections.practice.duplicates) {
+		if (duplicate.match !== "file") continue;
+		const target = practiceByReadyIndex.get(duplicate.readyIndex);
+		if (target) for (const sourceId of duplicate.sourceIds) idMap.set(sourceId, target);
+	}
+	const remapProblems = ids => {
+		const mapped = [];
+		const seen = new Set();
+		let dropped = 0;
+		for (const id of ids) {
+			const target = idMap.get(id) ?? (validPracticeIds.has(id) ? id : "");
+			if (!target) { dropped++; continue; }
+			if (!seen.has(target)) { seen.add(target); mapped.push(target); }
+		}
+		return { mapped, dropped };
+	};
+
+	for (const entry of plan.collections.applications.ready) {
+		try {
+			let dropped = 0;
+			const rounds = entry.record.rounds.map(round => {
+				const result = remapProblems(round.problemIds);
+				dropped += result.dropped;
+				return { ...round, problemIds: result.mapped };
+			});
+			const events = entry.record.timeline.length ? entry.record.timeline : timelineEvents(null, entry.record, nowIso);
+			await createWithSession(Application, {
+				...entry.record,
+				rounds,
+				timeline: events.map(event => ({ at: new Date(event.at), text: event.text })),
+				userId
+			}, session);
+			imported.applications++;
+			droppedLinks += dropped;
+		} catch (error) {
+			handleRecordError(error, { kind: "applications", index: entry.index, label: entry.label });
+		}
+	}
+	for (const entry of plan.collections.sheets.ready) {
+		try {
+			const result = remapProblems(entry.record.problemIds);
+			await createWithSession(Sheet, { title: entry.record.title, problemIds: result.mapped, userId }, session);
+			imported.sheets++;
+			droppedLinks += result.dropped;
+		} catch (error) {
+			handleRecordError(error, { kind: "sheets", index: entry.index, label: entry.label });
+		}
+	}
+	return { format: plan.format, version: plan.version, imported, duplicates, rejected, droppedLinks };
+}
+
 app.post("/api/v1/account/import", authMiddleware, importBodyParser, async (req, res, next) => {
 	try {
 		const userId = req.user.userId;
-		const [practice, applications, sheets] = await Promise.all([
-			DSA.find({ userId }).select("_id problem platform").lean(),
-			Application.find({ userId }).select("_id company role").lean(),
-			Sheet.find({ userId }).select("_id title").lean()
-		]);
-		let plan;
-		try { plan = DevTrackImport.planWorkspaceImport(req.body, { practice, applications, sheets }); }
-		catch (error) { return res.status(400).json({ error: error.message, code: "INVALID_IMPORT" }); }
-
-		const imported = { practice: 0, applications: 0, sheets: 0 };
-		const duplicates = {
-			practice: plan.collections.practice.duplicates.length,
-			applications: plan.collections.applications.duplicates.length,
-			sheets: plan.collections.sheets.duplicates.length
-		};
-		const rejected = [];
-		for (const kind of DevTrackImport.collections) {
-			for (const item of plan.collections[kind].rejected) rejected.push({ kind, ...item });
-		}
-		const now = new Date();
-		const nowIso = now.toISOString();
-		const idMap = new Map();
-		const validPracticeIds = new Set(practice.map(item => String(item._id)));
-		const practiceByReadyIndex = new Map();
-		let droppedLinks = 0;
-
-		for (const duplicate of plan.collections.practice.duplicates) {
-			if (duplicate.match !== "existing" || !duplicate.targetId) continue;
-			for (const sourceId of duplicate.sourceIds) idMap.set(sourceId, duplicate.targetId);
-		}
-		for (const [readyIndex, entry] of plan.collections.practice.ready.entries()) {
+		let report;
+		let atomic = false;
+		if (await supportsTransactions()) {
+			const session = await mongoose.startSession();
 			try {
-				const created = await DSA.create({
-					...entry.record,
-					solvedAt: entry.record.state === "Solved"
-						? entry.record.solvedAt ? new Date(entry.record.solvedAt) : now : null,
-					userId
-				});
-				imported.practice++;
-				practiceByReadyIndex.set(readyIndex, String(created._id));
-				validPracticeIds.add(String(created._id));
-				for (const sourceId of entry.sourceIds) idMap.set(sourceId, String(created._id));
+				await session.withTransaction(async () => {
+					// Writing the owner row serializes concurrent imports and forces a
+					// retry instead of letting both transactions insert duplicates.
+					const updated = await User.updateOne({ _id: userId }, { $inc: { workspaceRevision: 1 } }, { session });
+					if (updated.matchedCount === 0) throw new ImportValidationError("Account not found.");
+					report = await executeImport({ userId, payload: req.body, session });
+				}, { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
+				atomic = true;
 			} catch (error) {
-				rejected.push({ kind: "practice", index: entry.index, label: entry.label, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
+				if (error instanceof ImportValidationError) {
+					return res.status(400).json({ error: error.message, code: "INVALID_IMPORT" });
+				}
+				throw error;
+			} finally { await session.endSession(); }
+		} else {
+			try { report = await executeImport({ userId, payload: req.body, session: null }); }
+			catch (error) {
+				if (error instanceof ImportValidationError) {
+					return res.status(400).json({ error: error.message, code: "INVALID_IMPORT" });
+				}
+				throw error;
 			}
 		}
-		for (const duplicate of plan.collections.practice.duplicates) {
-			if (duplicate.match !== "file") continue;
-			const target = practiceByReadyIndex.get(duplicate.readyIndex);
-			if (target) for (const sourceId of duplicate.sourceIds) idMap.set(sourceId, target);
-		}
-		const remapProblems = ids => {
-			const mapped = [];
-			const seen = new Set();
-			let dropped = 0;
-			for (const id of ids) {
-				const target = idMap.get(id) ?? (validPracticeIds.has(id) ? id : "");
-				if (!target) { dropped++; continue; }
-				if (!seen.has(target)) { seen.add(target); mapped.push(target); }
-			}
-			return { mapped, dropped };
-		};
-
-		for (const entry of plan.collections.applications.ready) {
-			try {
-				let dropped = 0;
-				const rounds = entry.record.rounds.map(round => {
-					const result = remapProblems(round.problemIds);
-					dropped += result.dropped;
-					return { ...round, problemIds: result.mapped };
-				});
-				const events = entry.record.timeline.length ? entry.record.timeline : timelineEvents(null, entry.record, nowIso);
-				await Application.create({
-					...entry.record,
-					rounds,
-					timeline: events.map(event => ({ at: new Date(event.at), text: event.text })),
-					userId
-				});
-				imported.applications++;
-				droppedLinks += dropped;
-			} catch (error) {
-				rejected.push({ kind: "applications", index: entry.index, label: entry.label, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
-			}
-		}
-		for (const entry of plan.collections.sheets.ready) {
-			try {
-				const result = remapProblems(entry.record.problemIds);
-				await Sheet.create({ title: entry.record.title, problemIds: result.mapped, userId });
-				imported.sheets++;
-				droppedLinks += result.dropped;
-			} catch (error) {
-				rejected.push({ kind: "sheets", index: entry.index, label: entry.label, reason: error.name === "ValidationError" ? error.message : "Could not save this record." });
-			}
-		}
-		res.json({ format: plan.format, version: plan.version, imported, duplicates, rejected, droppedLinks });
+		res.json({ ...report, atomic });
 	} catch (error) { next(error); }
 });
 

@@ -1,0 +1,14 @@
+.git
+.gitignore
+.agents
+.claude
+.taste-skill
+skills
+skills-lock.json
+backend/node_modules
+backend/.env
+backend/.mail-outbox
+backend/test
+frontend/blink/*-worker.js
+staging.env
+.dev

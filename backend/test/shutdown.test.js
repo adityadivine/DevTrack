@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const net = require("node:net");
 const path = require("node:path");
+const { disposableDatabaseUri, dropDatabase } = require("./test-database");
 
 async function unusedPort() {
 	const listener = net.createServer();
@@ -32,9 +33,13 @@ test("server drains connections and exits during shutdown", {
 	timeout: 20000
 }, async () => {
 	const port = await unusedPort();
+	const databaseUri = disposableDatabaseUri(process.env.MONGODB_URI, "shutdown_drain");
 	const child = spawn(process.execPath, ["-e", 'require("./server"); process.on("message", () => { process.emit("SIGTERM"); process.disconnect(); });'], {
 		cwd: path.resolve(__dirname, ".."),
-		env: { ...process.env, PORT: String(port), JWT_SECRET: "test-secret-only-for-disposable-server" },
+		env: {
+			...process.env, PORT: String(port), MONGODB_URI: databaseUri,
+			JWT_SECRET: "test-secret-only-for-disposable-server"
+		},
 		stdio: ["ignore", "ignore", "ignore", "ipc"]
 	});
 	let exited = false;
@@ -50,7 +55,10 @@ test("server drains connections and exits during shutdown", {
 		if (process.platform === "win32") child.send("shutdown");
 		else { child.kill("SIGTERM"); child.disconnect(); }
 		assert.deepEqual(await exit, { code: 0, signal: null });
-	} finally { if (!exited) child.kill("SIGKILL"); }
+	} finally {
+		if (!exited) child.kill("SIGKILL");
+		await dropDatabase(databaseUri);
+	}
 });
 
 test("sign-in endpoints share the configured request limit", {
@@ -58,9 +66,14 @@ test("sign-in endpoints share the configured request limit", {
 	timeout: 20000
 }, async () => {
 	const port = await unusedPort();
+	const databaseUri = disposableDatabaseUri(process.env.MONGODB_URI, "shutdown_limit");
 	const child = spawn(process.execPath, ["server.js"], {
 		cwd: path.resolve(__dirname, ".."),
-		env: { ...process.env, PORT: String(port), GOOGLE_CLIENT_ID: "", JWT_SECRET: "test-secret-only-for-disposable-server" },
+		env: {
+			...process.env, PORT: String(port), MONGODB_URI: databaseUri,
+			DEVTRACK_TEST_RATE_LIMITS: "0", GOOGLE_CLIENT_ID: "",
+			JWT_SECRET: "test-secret-only-for-disposable-server"
+		},
 		stdio: "ignore"
 	});
 	let exited = false;
@@ -82,5 +95,8 @@ test("sign-in endpoints share the configured request limit", {
 			headers: { "Content-Type": "application/json" }, body: "{}" });
 		assert.equal(limited.status, 429);
 		assert.ok(limited.headers.get("retry-after"));
-	} finally { if (!exited) { child.kill("SIGTERM"); await exit; } }
+	} finally {
+		if (!exited) { child.kill("SIGTERM"); await exit; }
+		await dropDatabase(databaseUri);
+	}
 });
