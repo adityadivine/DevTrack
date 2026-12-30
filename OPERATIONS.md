@@ -16,9 +16,9 @@ deployment gate. See [PLAN.md](PLAN.md) for the current release-gate status.
 | Backup/restore | JSONL + EJSON backup tool with count verification and guarded restore; automated test restores synthetic records into an empty database and verifies types and counts | Scheduled production backups, encryption at rest, off-host storage, retention policy and a timed restore drill |
 | Security headers | `nosniff`, `X-Frame-Options: DENY`, referrer policy and permissions policy on Express responses; secure cookies in production; CSRF checks for cookie writes | TLS/HSTS at the proxy, reviewed Content Security Policy, equivalent headers for static hosting and dependency scanning in hosted CI |
 | Authentication throttles | MongoDB-backed shared store (`authratelimits` collection, atomic pipeline counters, TTL on `resetAt`, separate register/signin/recovery/confirm prefixes) with a per-process fallback if the database is unavailable; shared-instance test passes | Verify shared counters behind the real proxy topology and load-balanced instances |
-| CI | Workflow runs install, checks, Blink build, audit, a disposable MongoDB replica set on port 27018 and integration/browser tests. Hosted `DevTrack checks` passed on `09cf342` (PR #2); the local `feat/release-gates` changes still need a hosted run after they are pushed. | A successful hosted run on the release commit; branch protection required checks |
+| CI | Workflow runs install, checks, Blink build, audit, a disposable MongoDB replica set on port 27018 and integration/browser tests. Hosted `DevTrack checks` passed on `47bdedb` for both the push and pull-request events on PR #3 (and on `09cf342` for merged PR #2). | Enable branch protection required checks before merging external contributions |
 | GitHub Pages | Pages workflow builds Blink workers, writes optional API origin and deploys `frontend/` through GitHub Actions. Verified live on 2026-12-30: `https://adityadivine.github.io/DevTrack/` returned 200 for the homepage, `config.js`, demo dashboard and bundled graph worker. A browser test serves the site from a `/DevTrack/` subpath and checks demo plus worker loading. | Set `PAGES_API_ORIGIN` only if the static demo should connect to a hosted API; run a browser smoke against that hosted API |
-| Local staging stack | `Dockerfile` builds a non-root production image with Blink workers and a readiness healthcheck. `docker-compose.staging.yml` runs the web image with a single-node Mongo replica set and init job; `docker compose config` validates. The Docker daemon was unavailable on the verification machine, so image build and compose smoke still need a run with Docker installed. | Hosted staging/production deployment with separate databases and secrets |
+| Local staging stack | `Dockerfile` builds a non-root production image with Blink workers and a readiness healthcheck. `docker-compose.staging.yml` runs the web image with a single-node Mongo replica set and init job. Verified locally on 2026-12-30 with Docker Desktop 29.10.2: image built, both containers healthy, healthcheck and `smoke.js --full` passed with `exportAtomic: true`, then the stack and volume were removed. | Hosted staging/production deployment with separate databases and secrets |
 | JSON import/export atomicity | On a replica set/sharded cluster, workspace import runs in a transaction and serializes concurrent restores through the owner's `workspaceRevision`; account export reads one snapshot transaction. Responses report `atomic: true`. Standalone MongoDB falls back to per-record import and multi-query export with `atomic: false`. Replica-set test passed locally. | Confirm the hosted database is a replica set or sharded cluster, and repeat the concurrency check in staging |
 | Accessibility | Automated browser audit covers contrast, accessible names, heading order, overflow, reduced motion, skip link, dialog focus traps/return and chart alternatives, including the signed-in account page. Manual keyboard/screen-reader checklist is in [ACCESSIBILITY.md](ACCESSIBILITY.md). | A human completes the manual keyboard and screen-reader audits and signs off in `ACCESSIBILITY.md` |
 | Concurrency/scale | Small local read benchmark and single-account latency samples | Representative staging load and database saturation monitoring |
@@ -202,11 +202,13 @@ are marked `Secure`, so browser sign-in verification needs an HTTPS reverse prox
 Keep `STAGING_TRUST_PROXY_HOPS=0` unless the app is reachable exclusively through
 that many verified proxies.
 
-`docker compose --env-file staging.env.example -f docker-compose.staging.yml config`
-validated the compose file, but the verification machine had no running Docker
-daemon (only the Docker CLI), so the image build and live compose smoke were not
-run here. Run the commands above on a machine with Docker Engine before relying on
-the container image.
+Verified locally on 2026-12-30 with Docker Desktop 29.10.2: the image built with
+production dependencies (`npm ci --omit=dev` reported 0 vulnerabilities), the
+replica set initialized, `mongo` and `web` reached healthy status, `healthcheck.js`
+and `smoke.js` passed, and `smoke.js --full` returned `"exportAtomic": true`; the
+stack was then removed with `down -v`. This proves the local container and Compose
+path; it does not replace hosted staging/production verification with real secrets,
+TLS and monitoring.
 
 ## Google OAuth and real email setup
 
@@ -274,12 +276,11 @@ secret store/`staging.env`, not commits or logs.
 
 ## Remaining operational work
 
-- Push `feat/release-gates` and get a hosted CI run on that commit; enable branch
-  protection required checks.
+- Review and merge PR #3 (hosted `DevTrack checks` passed on `47bdedb` for both
+  push and pull-request events); enable branch protection required checks.
 - Provision hosted staging and production environments with separate databases,
-  replica-set `MONGODB_URI`, secrets and HTTPS/TLS termination; run image build and
-  the Compose-style smoke there. The Docker daemon was missing on the local
-  verification machine.
+  replica-set `MONGODB_URI`, secrets and HTTPS/TLS termination; run the hosted
+  smoke with `exportAtomic: true` and multi-instance rate-limit verification.
 - External uptime alerting, centralized logs/error tracking, alert delivery channel
   and assignment of every owner in the alert table above.
 - Automatic production backups, retention settings and a timed restore drill.

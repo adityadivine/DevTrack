@@ -89,7 +89,7 @@ node backend/tools/smoke.js --url http://127.0.0.1:3000 --full
 docker compose --env-file staging.env -f docker-compose.staging.yml down -v
 ```
 
-The smoke script checks `/api/health`, `/api/ready` and the demo assets; `--full` also registers a unique synthetic account, signs in, creates and lists a record, exports, deletes the account and confirms it is gone. It reports `exportAtomic: true` on the replica-set stack. The compose port binds to `127.0.0.1`; use an HTTPS reverse proxy for real staging browser/cookie and OAuth checks. The compose file was validated locally, but the verification machine had no Docker daemon, so the image build and live compose smoke still need a Docker host. See [OPERATIONS.md](OPERATIONS.md) for the full deployment, alert, OAuth and mail runbooks.
+The smoke script checks `/api/health`, `/api/ready` and the demo assets; `--full` also registers a unique synthetic account, signs in, creates and lists a record, exports, deletes the account and confirms it is gone. It reports `exportAtomic: true` on the replica-set stack. The compose port binds to `127.0.0.1`; use an HTTPS reverse proxy for real staging browser/cookie and OAuth checks. Verified locally with Docker Desktop 29.10.2 on 2026-12-30: the image built, both containers reached healthy status, and `smoke.js --full` returned `"exportAtomic": true` before `down -v` removed the stack. See [OPERATIONS.md](OPERATIONS.md) for the full deployment, alert, OAuth and mail runbooks.
 
 ## Test the project
 
