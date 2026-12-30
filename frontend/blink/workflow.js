@@ -54,40 +54,74 @@ const BlinkWorkflow = (() => {
 
 	function fuseHits(lexical = [], semantic = [], options = {}) {
 		const threshold = Number.isFinite(options.threshold) ? options.threshold : 0.35;
+		const lowThreshold = Number.isFinite(options.lowThreshold) ? options.lowThreshold : 0.30;
+		const lexicalWeight = Number.isFinite(options.lexicalWeight) ? options.lexicalWeight : 0.4;
 		const limit = Number.isInteger(options.limit) ? options.limit : 40;
-		const k = Number.isFinite(options.k) ? options.k : 60;
-		const semanticWeight = Number.isFinite(options.semanticWeight) ? options.semanticWeight : 1;
-		const combined = new Map();
-		for (const [index, hit] of (Array.isArray(lexical) ? lexical : []).entries()) {
+		const lexicalHits = Array.isArray(lexical) ? lexical : [];
+		const semanticHits = Array.isArray(semantic) ? semantic : [];
+		const hybrid = semanticHits.length > 0;
+		const allLexical = new Map();
+		for (const hit of lexicalHits) {
 			if (!hit || hit.type === undefined || hit.id === undefined) continue;
-			const existing = combined.get(keyOf(hit));
-			const base = existing ?? { ...hit, matched: Array.isArray(hit.matched) ? [...hit.matched] : [] };
-			base.fusion = (base.fusion ?? 0) + 1 / (k + index);
-			if (!base.content && hit.content) base.content = hit.content;
-			combined.set(keyOf(hit), base);
+			const key = keyOf(hit);
+			if (allLexical.has(key)) continue;
+			const score = Number(hit.score);
+			const matched = Array.isArray(hit.matched) ? [...hit.matched] : [];
+			allLexical.set(key, {
+				...hit,
+				matched,
+				score: Number.isFinite(score) ? score : 0,
+				qualified: hit.qualified === true || matched.length >= 2
+			});
 		}
-		const seenSemantic = new Set();
-		let semanticRank = 0;
-		for (const hit of (Array.isArray(semantic) ? semantic : [])) {
+		const qualifiedLexical = [...allLexical.values()].filter(hit => !hybrid || hit.qualified);
+		const maxLexical = Math.max(1, ...qualifiedLexical.map(hit => hit.score));
+		const combined = new Map();
+		for (const hit of qualifiedLexical) {
+			combined.set(keyOf(hit), {
+				...hit,
+				fusion: lexicalWeight * hit.score / maxLexical
+			});
+		}
+		// Deduplicate semantic chunks by record and keep the strongest similarity.
+		const semanticByKey = new Map();
+		for (const hit of semanticHits) {
 			if (!hit || hit.type === undefined || hit.id === undefined) continue;
 			const similarity = Number(hit.similarity);
-			if (!Number.isFinite(similarity) || similarity < threshold) continue;
+			if (!Number.isFinite(similarity)) continue;
 			const key = keyOf(hit);
-			if (seenSemantic.has(key)) continue;
-			seenSemantic.add(key);
+			const existing = semanticByKey.get(key);
+			if (!existing || similarity > existing.similarity) semanticByKey.set(key, { ...hit, similarity });
+		}
+		const orderedSemantic = [...semanticByKey.values()].sort((a, b) => b.similarity - a.similarity);
+		for (const hit of orderedSemantic) {
+			const key = keyOf(hit);
+			const lexicalMatch = allLexical.get(key);
+			const supported = Boolean(lexicalMatch?.qualified);
+			if (!(hit.similarity >= threshold || (hit.similarity >= lowThreshold && supported))) continue;
 			const existing = combined.get(key);
 			const entry = existing ?? {
 				...hit,
 				matched: Array.isArray(hit.matched) && hit.matched.length ? [...hit.matched] : ["semantic"],
 				fusion: 0
 			};
-			entry.fusion += semanticWeight / (k + semanticRank);
-			if (similarity > (entry.similarity ?? -Infinity)) entry.similarity = similarity;
+			if (lexicalMatch) {
+				if (existing && existing.fusion > 0) {
+					// The lexical component is already included.
+				} else {
+					// Lexical metadata is kept even for a weak single-term match;
+					// the semantic threshold decides whether the record is shown.
+					entry.matched = lexicalMatch.matched;
+					if (!entry.content && lexicalMatch.content) entry.content = lexicalMatch.content;
+				}
+			}
+			entry.fusion += hit.similarity;
+			if (hit.similarity > (entry.similarity ?? -Infinity)) entry.similarity = hit.similarity;
 			combined.set(key, entry);
-			semanticRank++;
 		}
 		return [...combined.values()]
-			.sort((a, b) => (b.fusion ?? 0) - (a.fusion ?? 0) || (b.similarity ?? 0) - (a.similarity ?? 0))
+			.sort((a, b) => (b.fusion ?? 0) - (a.fusion ?? 0) || (b.similarity ?? 0) - (a.similarity ?? 0)
+				|| (b.score ?? 0) - (a.score ?? 0))
 			.slice(0, Math.max(0, limit));
 	}
 

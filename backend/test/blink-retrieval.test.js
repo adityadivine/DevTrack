@@ -46,6 +46,33 @@ test("documents come from the active workspace and reflect edits and deletions",
 	assert.deepEqual(blink.documents(one), []);
 });
 
+test("Porter stemming, stop words and the concept glossary improve standard search", () => {
+	assert.equal(blink.stem("caching"), blink.stem("cached"));
+	assert.equal(blink.stem("running"), "run");
+	const docs = blink.documents({ practice: [
+		{ _id: "heap", problem: "Min heap", notes: "A priority queue keeps the smallest value on top." },
+		{ _id: "bfs", problem: "Breadth first search", notes: "Explore level by level with a queue." },
+		{ _id: "graph", problem: "Graph traversal", notes: "Visit edges with DFS." }
+	] });
+	// "priority queue" adds a shared concept token. The record that only contains
+	// "queue" still matches lexically but is not marked as a qualified match.
+	const concept = blink.search("priority queue", docs);
+	assert.equal(concept[0].id, "heap");
+	assert.equal(concept[0].qualified, true);
+	assert.equal(concept[0].matched.includes("priority queue"), true);
+	assert.equal(concept.find(hit => hit.id === "bfs")?.qualified, false);
+	// Stop words alone produce no terms and therefore no matches.
+	assert.deepEqual(blink.search("what should I study for", docs), []);
+	// A qualified match needs one term (single-term query), two distinct terms or a concept.
+	assert.equal(blink.search("queue", docs)[0].qualified, true);
+	const partial = blink.search("graph docker", docs);
+	assert.deepEqual(partial.map(hit => hit.id), ["graph"]);
+	assert.deepEqual(partial[0].matched, ["graph"]);
+	assert.equal(partial[0].qualified, true);
+	const stems = blink.documents({ practice: [{ _id: "cache", problem: "Memo table", notes: "Caching repeated results" }] });
+	assert.equal(blink.search("cached", stems)[0].id, "cache");
+});
+
 test("interview and sheet documents link to their actual owner records", () => {
 	const docs = blink.documents({
 		practice: [{ _id: "p", problem: "Graph paths" }],

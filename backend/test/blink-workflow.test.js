@@ -48,6 +48,42 @@ test("hybrid fusion deduplicates records, applies the similarity cutoff and limi
 	assert.equal(workflow.evidenceState({ hits: [] }), "insufficient");
 });
 
+test("hybrid fusion blends normalized lexical scores and gates lower similarity on lexical support", () => {
+	const lexical = [
+		{ type: "practice", id: "strong", content: "priority queue", score: 10, matched: ["priority", "queue"], qualified: true },
+		{ type: "practice", id: "weak", content: "queue", score: 5, matched: ["queue"], qualified: false },
+		{ type: "practice", id: "unpromoted", content: "graph", score: 4, matched: ["graph"], qualified: false }
+	];
+	const semantic = [
+		// Supported at 0.32: qualified lexical match plus semantic >= 0.30.
+		{ type: "practice", id: "strong", content: "priority queue", similarity: 0.32 },
+		// Weak lexical support (single term) does not unlock the 0.30 floor.
+		{ type: "practice", id: "weak", content: "queue", similarity: 0.32 },
+		// Without lexical support the normal 0.35 threshold applies.
+		{ type: "practice", id: "unpromoted", content: "graph", similarity: 0.34 },
+		{ type: "practice", id: "rejected", content: "isolated", similarity: 0.34 },
+		{ type: "practice", id: "semantic-only", content: "breadth first", similarity: 0.36 },
+		// Duplicate chunks keep the strongest similarity.
+		{ type: "practice", id: "semantic-only", content: "breadth first", similarity: 0.9 }
+	];
+	const fused = workflow.fuseHits(lexical, semantic, { threshold: 0.35, lowThreshold: 0.30, lexicalWeight: 0.4, limit: 10 });
+	const byId = new Map(fused.map(hit => [hit.id, hit]));
+	assert.deepEqual([...byId.keys()].sort(), ["semantic-only", "strong"]);
+	assert.equal(byId.has("weak"), false);
+	assert.equal(byId.has("unpromoted"), false);
+	assert.equal(byId.has("rejected"), false);
+	// 0.4 * (10 / 10) + 0.32 = 0.72; semantic-only has no lexical component so 0.9 wins over 0.36.
+	assert.equal(Number(byId.get("strong").fusion.toFixed(2)), 0.72);
+	assert.equal(Number(byId.get("semantic-only").fusion.toFixed(2)), 0.9);
+	assert.equal(byId.get("semantic-only").similarity, 0.9);
+	assert.deepEqual(byId.get("semantic-only").matched, ["semantic"]);
+	assert.equal(fused[0].id, "semantic-only");
+	// With no semantic hits the qualified lexical gate is not applied.
+	const lexicalOnly = workflow.fuseHits(lexical, [], { limit: 10 });
+	assert.equal(lexicalOnly.length, 3);
+	assert.equal(Number(lexicalOnly[0].fusion.toFixed(2)), 0.4);
+});
+
 test("context preparation bounds sources, strips control characters and deduplicates records", () => {
 	const long = "useful\u0000 text \u001b[31m" + "a".repeat(800);
 	const hits = [

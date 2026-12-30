@@ -437,7 +437,7 @@ function assistantResults(query, selectedRound, retrieved, workspace = data) {
 		const due = Boolean(item.reviewOn && item.reviewOn <= today);
 		const weak = weakness.get(entryId(item)) ?? 0;
 		const attached = linked.has(entryId(item));
-		const retrievalScore = hit?.fusion ? hit.fusion * 300 : Math.min(hit?.score ?? 0, 10);
+		const retrievalScore = hit?.fusion ? hit.fusion * 8 : Math.min(hit?.score ?? 0, 10);
 		const score = matches.length * 5 + retrievalScore + overlap.length * 2 + Number(attached) * 8 + Number(due) * 3 + Math.min(weak, 4);
 		return { item, score, matches, overlap, due, weak, attached, hit };
 	}).filter(result => wanted.length ? result.matches.length > 0 || Boolean(round && result.attached) : result.score > 0)
@@ -909,7 +909,7 @@ function workspaceAssistant() {
 				semanticStatus.textContent = "Local semantic search ready. " + docs.length + " chunks searched. Similar matches may be unrelated; check their sources.";
 				const semanticHits = BlinkRetrieval.uniqueRecords(docs.map((doc, index) => ({
 					...doc, similarity: vectors[index].reduce((sum, value, i) => sum + value * queryVector[i], 0)
-				})).filter(hit => hit.similarity >= .35).sort((a, b) => b.similarity - a.similarity), 10);
+				})).sort((a, b) => b.similarity - a.similarity), 10);
 				// Keep ranking fusion and evidence checks inside the bounded graph.
 				resultData = await requestGraph({
 					...basePayload, semanticHits,

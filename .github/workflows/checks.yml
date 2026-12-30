@@ -22,6 +22,7 @@ jobs:
           --health-retries 10
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/devtrack_ci
+      MONGODB_TRANSACTION_URI: mongodb://127.0.0.1:27018/devtrack_tx?replicaSet=rs0
       DEVTRACK_TEST_URL: http://127.0.0.1:3000
       # Non-production test hooks used to exercise verification and recovery flows
       # and to register many synthetic accounts from the CI loopback address.
@@ -40,6 +41,10 @@ jobs:
           for file in frontend/*.js; do node --check "$file" || exit 1; done
           npm --prefix backend run build:blink
       - run: npm --prefix backend audit --audit-level=high
+      - name: Start disposable replica set for transaction tests
+        run: |
+          docker run -d --name devtrack-mongo-rs -p 27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          node backend/tools/mongo-replica.js mongodb://127.0.0.1:27018
       - name: Exercise the real API with MongoDB
         run: |
           cd backend

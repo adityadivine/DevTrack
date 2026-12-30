@@ -4,3 +4,5 @@ backend/.mail-outbox/
 .taste-skill/
 
 frontend/blink/*-worker.js
+staging.env
+.env.staging

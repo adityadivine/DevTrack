@@ -161,3 +161,20 @@ Generated citations still pass exact-substring validation against the bounded so
 `backend/blink/evaluate.js` now loads a local model path or revision cache without network access. Reproduced paraphrase results stayed at lexical 14/50, semantic 43/50, hybrid 29/50 at the 0.35 cutoff, with 7/50 negative queries above 0.35. A new separate holdout fixture (`BLINK_EVAL_SET=holdout`, 50 realistic note/query pairs and 50 unrelated negatives) measured lexical 44/50, semantic 47/50, hybrid 45/50, and 4/1/0/0 unrelated queries above 0.20/0.25/0.30/0.35. The holdout set was evaluated after implementation and not used to tune weights. It is still synthetic and small: it shows the earlier 50-pair result is not representative of every corpus, but the paraphrase set's hybrid recall and false positives keep the 90% recall/safety gate open.
 
 The browser benchmark now also measures graph worker requests, including structured-clone and worker messaging: 4.5/10/40.5 ms median for 100/1,000/5,000 synthetic records (200/2,000/10,000 chunks) on Windows with AMD Ryzen 5 5600H and Edge 159. These are warm retrieval-only timings, not complete UI latency, cold model loading or memory under realistic data.
+
+### Retrieval quality follow-up (2026-12-30)
+
+Standard lexical retrieval now applies Porter stemming, stop-word filtering and a compact local domain concept/synonym glossary before BM25 scoring. It remains fully local with no model download or paid service. Hybrid fusion no longer uses the previous cutoff alone or reciprocal-rank fusion: the shared helper computes normalized qualified lexical score x 0.4 plus semantic similarity, accepts a semantic candidate outright at `>= 0.35`, or at `>= 0.30` when a qualified lexical token/concept match supports the same record. The `matched` labels are deduplicated, while `qualified` reflects token/concept matches. Production fusion in `frontend/blink/workflow.js` and offline evaluation in `backend/blink/evaluate.js` use the same helper, and the concept lists in `frontend/blink/retrieval.js` and `backend/blink/evaluate.js` are kept aligned by tests.
+
+Measured with the local pinned MiniLM cache on the existing synthetic fixtures:
+
+| Fixture | Method | Expected-source recall | Unrelated queries with a match (false positives) |
+| --- | --- | --- | --- |
+| Paraphrase (50 pairs, 50 negatives) | Lexical BM25 + concepts | 42/50 | 16/50 |
+| Paraphrase | Semantic | 43/50 | 7/50 |
+| Paraphrase | Hybrid fusion | 50/50 | 7/50 |
+| Holdout (50 pairs, 50 negatives) | Lexical BM25 + concepts | 45/50 | 12/50 |
+| Holdout | Semantic | 47/50 | 0/50 |
+| Holdout | Hybrid fusion | 46/50 | 0/50 |
+
+The concept glossary was tuned while investigating the paraphrase fixture; the holdout fixture was evaluated afterward and was not used to choose the weights or thresholds. Both fixtures are small and synthetic, so these numbers do not prove the production relevance or safety target. The paraphrase fixture still produces 7/50 unrelated matches in hybrid mode, the holdout set misses 4/50 expected sources, and unseen synonyms or unrelated software queries can still fail or overmatch because the glossary is compact and manually tuned. The hybrid retrieval recall on these fixtures now exceeds the 90% target, but the zero-false-positive safety expectation and broader representative evaluation remain open, so the retrieval quality release gate is **not** marked complete. Unit tests in `backend/test/blink-retrieval.test.js`, `backend/test/blink-workflow.test.js` and `backend/test/blink-evaluation.test.js` cover stemming, concepts, fusion thresholds, deduplication and shared-helper parity (16 passed locally). Run `BLINK_MODEL_CACHE=<local cache> node blink/evaluate.js` from `backend` to reproduce; do not use `BLINK_ALLOW_MODEL_DOWNLOAD=1` without permission.

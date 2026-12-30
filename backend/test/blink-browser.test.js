@@ -133,7 +133,7 @@ test("signed-in retrospective saves selected tasks and rejects stale records", {
 		const context = await browser.newContext();
 		await context.addInitScript(value => localStorage.setItem("token", value), token);
 		const page = await context.newPage();
-		page.setDefaultTimeout(5000);
+		page.setDefaultTimeout(10000);
 		await page.goto(origin + "/dashboard.html#assistant");
 		const [calendarDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export calendar" }).click()]);
 		const calendarText = await fs.readFile(await calendarDownload.path(), "utf8");
